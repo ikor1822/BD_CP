@@ -9,9 +9,8 @@ CREATE TABLE clients (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-
- -- АВТОМОБИЛИ
- CREATE TABLE cars (
+-- АВТОМОБИЛИ
+CREATE TABLE cars (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     client_id BIGINT NOT NULL,
     vin VARCHAR(17) NOT NULL UNIQUE,
@@ -38,7 +37,6 @@ CREATE TABLE clients (
 );
 
 -- СОТРУДНИКИ
-
 CREATE TABLE employees (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     full_name VARCHAR(200) NOT NULL,
@@ -54,9 +52,8 @@ CREATE TABLE employees (
         CHECK (hourly_rate > 0)
 );
 
-
 -- РАБОЧИЕ БОКСЫ
- CREATE TABLE work_bays (
+CREATE TABLE work_bays (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name VARCHAR(100) NOT NULL UNIQUE,
     bay_type VARCHAR(100) NOT NULL,
@@ -64,7 +61,7 @@ CREATE TABLE employees (
 );
 
 -- УСЛУГИ
- CREATE TABLE services (
+CREATE TABLE services (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name VARCHAR(200) NOT NULL,
     category VARCHAR(100) NOT NULL,
@@ -77,7 +74,6 @@ CREATE TABLE employees (
     CONSTRAINT chk_services_norm_hours
         CHECK (norm_hours > 0)
 );
-
 
 -- ЗАПЧАСТИ
 CREATE TABLE parts (
@@ -102,7 +98,6 @@ CREATE TABLE parts (
     CONSTRAINT chk_parts_min_stock_qty
         CHECK (min_stock_qty >= 0)
 );
-
 
 -- ЗАКАЗЫ-НАРЯДЫ
 CREATE TABLE orders (
@@ -152,12 +147,11 @@ CREATE TABLE orders (
         CHECK (scheduled_end > scheduled_start),
 
     CONSTRAINT chk_orders_completed_at
-        CHECK (completed_at IS NULL OR completed_at >= scheduled_start),
+        CHECK (completed_at IS NULL OR completed_at >= scheduled_start)
 );
 
-
 -- УСЛУГИ В ЗАКАЗАХ
- CREATE TABLE order_services (
+CREATE TABLE order_services (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     order_id BIGINT NOT NULL,
     service_id BIGINT NOT NULL,
@@ -190,8 +184,7 @@ CREATE TABLE orders (
         CHECK (price_at_order >= 0)
 );
 
-
--- ЗАПЧАСТИ В ЗАКАЗАХ 
+-- ЗАПЧАСТИ В ЗАКАЗАХ
 CREATE TABLE order_parts (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     order_id BIGINT NOT NULL,
@@ -218,7 +211,6 @@ CREATE TABLE order_parts (
         CHECK (price_at_order >= 0)
 );
 
-
 -- ПЛАТЕЖИ
 CREATE TABLE payments (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -244,7 +236,6 @@ CREATE TABLE payments (
         CHECK (status IN ('pending', 'paid', 'refunded'))
 );
 
-
 -- СЧЕТА ПО ЗАКАЗАМ
 CREATE TABLE invoices (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -266,7 +257,6 @@ CREATE TABLE invoices (
     CONSTRAINT chk_invoices_due_date
         CHECK (due_date IS NULL OR due_date >= issued_at::DATE)
 );
-
 
 -- ИСТОРИЯ ИЗМЕНЕНИЯ СТАТУСОВ ЗАКАЗОВ
 CREATE TABLE order_status_history (
@@ -293,6 +283,16 @@ CREATE TABLE order_status_history (
     CONSTRAINT chk_status_history_old_new
         CHECK (old_status IS NULL OR old_status <> new_status),
 
+    CONSTRAINT chk_status_history_old_status
+        CHECK (old_status IS NULL OR old_status IN (
+            'new',
+            'diagnostics',
+            'in_progress',
+            'ready',
+            'closed',
+            'cancelled'
+        )),
+
     CONSTRAINT chk_status_history_new_status
         CHECK (new_status IN (
             'new',
@@ -305,7 +305,7 @@ CREATE TABLE order_status_history (
 );
 
 
--- Запрет пересечения активных заказов в одном рабочем боксе.
+-- 1. Запрет пересечения активных заказов в одном рабочем боксе
 CREATE OR REPLACE FUNCTION check_bay_availability()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -314,13 +314,16 @@ BEGIN
     IF NEW.bay_id IS NULL OR NEW.status IN ('cancelled', 'closed') THEN
         RETURN NEW;
     END IF;
+
     PERFORM 1
     FROM work_bays
     WHERE id = NEW.bay_id
     FOR UPDATE;
+
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Рабочий бокс с ID % не найден', NEW.bay_id;
     END IF;
+
     IF EXISTS (
         SELECT 1
         FROM orders o
@@ -334,16 +337,19 @@ BEGIN
             'Рабочий бокс % уже занят в указанный промежуток времени', NEW.bay_id
             USING ERRCODE = '23P01';
     END IF;
+
     RETURN NEW;
 END;
 $$;
+
 CREATE TRIGGER trg_check_bay_availability
 BEFORE INSERT OR UPDATE OF bay_id, scheduled_start, scheduled_end, status
 ON orders
 FOR EACH ROW
 EXECUTE FUNCTION check_bay_availability();
 
-CREATE OR REPLACE FUNCTION adjust_part_stock(p_part_id BIGINT,p_delta INTEGER)
+-- Контроль и корректировка остатков запчастей на складе
+CREATE OR REPLACE FUNCTION adjust_part_stock(p_part_id BIGINT, p_delta INTEGER)
 RETURNS VOID
 LANGUAGE plpgsql
 AS $$
@@ -352,14 +358,13 @@ BEGIN
     SET stock_qty = stock_qty + p_delta
     WHERE id = p_part_id
       AND stock_qty + p_delta >= 0;
+
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Недостаточно запчастей на складе. ID запчасти: %', p_part_id;
     END IF;
 END;
 $$;
 
-
--- Триггерная функция для состава заказа
 CREATE OR REPLACE FUNCTION trg_order_parts_stock()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -373,25 +378,31 @@ BEGIN
         INTO new_order_status
         FROM orders
         WHERE id = NEW.order_id;
+
         IF new_order_status <> 'cancelled' THEN
             PERFORM adjust_part_stock(NEW.part_id, -NEW.quantity);
         END IF;
 
         RETURN NEW;
+
     ELSIF TG_OP = 'DELETE' THEN
         SELECT status
         INTO old_order_status
         FROM orders
         WHERE id = OLD.order_id;
+
         IF COALESCE(old_order_status, 'new') <> 'cancelled' THEN
             PERFORM adjust_part_stock(OLD.part_id, OLD.quantity);
         END IF;
+
         RETURN OLD;
+
     ELSIF TG_OP = 'UPDATE' THEN
         SELECT status
         INTO old_order_status
         FROM orders
         WHERE id = OLD.order_id;
+
         SELECT status
         INTO new_order_status
         FROM orders
@@ -412,32 +423,29 @@ BEGIN
 END;
 $$;
 
-
 CREATE TRIGGER trg_order_parts_stock
 AFTER INSERT OR UPDATE OR DELETE
 ON order_parts
 FOR EACH ROW
 EXECUTE FUNCTION trg_order_parts_stock();
+
 CREATE OR REPLACE FUNCTION trg_order_status_stock()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
-DECLARE item RECORD;
+DECLARE
+    item RECORD;
 BEGIN
-    IF OLD.status <> 'cancelled'
-       AND NEW.status = 'cancelled' THEN
-
+    IF OLD.status <> 'cancelled' AND NEW.status = 'cancelled' THEN
         FOR item IN
             SELECT part_id, quantity
             FROM order_parts
             WHERE order_id = NEW.id
         LOOP
-            PERFORM adjust_part_stock(item.part_id,item.quantity);
+            PERFORM adjust_part_stock(item.part_id, item.quantity);
         END LOOP;
 
-    ELSIF OLD.status = 'cancelled'
-       AND NEW.status <> 'cancelled' THEN
-
+    ELSIF OLD.status = 'cancelled' AND NEW.status <> 'cancelled' THEN
         FOR item IN
             SELECT part_id, quantity
             FROM order_parts
@@ -445,13 +453,11 @@ BEGIN
         LOOP
             PERFORM adjust_part_stock(item.part_id, -item.quantity);
         END LOOP;
-
     END IF;
 
     RETURN NEW;
 END;
 $$;
-
 
 CREATE TRIGGER trg_order_status_stock
 AFTER UPDATE OF status
@@ -460,9 +466,7 @@ FOR EACH ROW
 WHEN (OLD.status IS DISTINCT FROM NEW.status)
 EXECUTE FUNCTION trg_order_status_stock();
 
-
--- контроль суммы платежей
-
+-- Контроль суммы платежей (запрет переплаты)
 CREATE OR REPLACE FUNCTION check_payment_total()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -506,66 +510,7 @@ BEGIN
     FROM payments
     WHERE order_id = NEW.order_id
       AND status = 'paid'
-      AND id <> NEW.id;
-    IF v_paid_total + NEW.amount > v_order_total THEN
-        RAISE EXCEPTION
-            'Сумма платежей (%) превышает стоимость заказа (%)',
-            v_paid_total + NEW.amount,
-            v_order_total;
-    END IF;
-    RETURN NEW;
-END;
-$$;
-
-
-CREATE TRIGGER trg_check_payment_total
-BEFORE INSERT OR UPDATE
-ON payments
-FOR EACH ROW
-EXECUTE FUNCTION check_payment_total();
-
-
-
-
-
-    
-  
-    END IF;
-
-    -- Блокируем заказ, чтобы параллельные платежи
-    -- не могли одновременно пройти проверку.
-    SELECT id
-    INTO v_order_id
-    FROM orders
-    WHERE id = NEW.order_id
-    FOR UPDATE;
-
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'Заказ с ID % не найден', NEW.order_id;
-    END IF;
-
-    -- Рассчитываем стоимость услуг и запчастей.
-    SELECT
-        COALESCE((
-            SELECT SUM(quantity * price_at_order)
-            FROM order_services
-            WHERE order_id = NEW.order_id
-        ), 0)
-        +
-        COALESCE((
-            SELECT SUM(quantity * price_at_order)
-            FROM order_parts
-            WHERE order_id = NEW.order_id
-        ), 0)
-    INTO v_order_total;
-
-    -- Сумма уже оплаченных платежей.
-    SELECT COALESCE(SUM(amount), 0)
-    INTO v_paid_total
-    FROM payments
-    WHERE order_id = NEW.order_id
-      AND status = 'paid'
-      AND id <> NEW.id;
+      AND id IS DISTINCT FROM NEW.id;
 
     IF v_paid_total + NEW.amount > v_order_total THEN
         RAISE EXCEPTION
@@ -578,16 +523,13 @@ EXECUTE FUNCTION check_payment_total();
 END;
 $$;
 
-
 CREATE TRIGGER trg_check_payment_total
 BEFORE INSERT OR UPDATE
 ON payments
 FOR EACH ROW
 EXECUTE FUNCTION check_payment_total();
 
-
--- Закрытие заказа после толко полной оплаты
-
+-- Закрытие заказа только после полной оплаты
 CREATE OR REPLACE FUNCTION check_order_fully_paid()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -610,11 +552,13 @@ BEGIN
                 WHERE order_id = NEW.id
             ), 0)
         INTO v_order_total;
+
         SELECT COALESCE(SUM(amount), 0)
         INTO v_paid_total
         FROM payments
         WHERE order_id = NEW.id
           AND status = 'paid';
+
         IF v_paid_total < v_order_total THEN
             RAISE EXCEPTION
                 'Нельзя закрыть заказ %: оплачено %, стоимость заказа %',
