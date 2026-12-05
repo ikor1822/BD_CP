@@ -97,8 +97,3 @@ END;
 $$;
 
 COMMIT;
-
-CALL proc_register_payment(3, 1500.00, 'cash', TRUE);
-
-SELECT id, status, completed_at FROM orders WHERE id = 3;
-SELECT * FROM payments WHERE order_id = 3 ORDER BY id;
