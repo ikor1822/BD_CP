@@ -52,13 +52,13 @@ CREATE TABLE employees (
         CHECK (hourly_rate > 0)
 );
 
--- РАБОЧИЕ БОКСЫ
-CREATE TABLE work_bays (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    name VARCHAR(100) NOT NULL UNIQUE,
-    bay_type VARCHAR(100) NOT NULL,
-    is_operational BOOLEAN NOT NULL DEFAULT TRUE
+-- Настройки вместимости автосервиса. Одна строка блокируется при создании записи.
+CREATE TABLE workshop_settings (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    max_cars INTEGER NOT NULL DEFAULT 10 CHECK (max_cars > 0),
+    default_stay_days INTEGER NOT NULL DEFAULT 3 CHECK (default_stay_days > 0)
 );
+INSERT INTO workshop_settings (id, max_cars, default_stay_days) VALUES (1, 10, 3);
 
 -- УСЛУГИ
 CREATE TABLE services (
@@ -66,13 +66,8 @@ CREATE TABLE services (
     name VARCHAR(200) NOT NULL,
     category VARCHAR(100) NOT NULL,
     base_price NUMERIC(10, 2) NOT NULL,
-    norm_hours NUMERIC(5, 2) NOT NULL,
-
     CONSTRAINT chk_services_base_price
-        CHECK (base_price > 0),
-
-    CONSTRAINT chk_services_norm_hours
-        CHECK (norm_hours > 0)
+        CHECK (base_price > 0)
 );
 
 -- ЗАПЧАСТИ
@@ -110,6 +105,7 @@ CREATE TABLE orders (
     scheduled_start TIMESTAMP NOT NULL,
     scheduled_end TIMESTAMP NOT NULL,
     completed_at TIMESTAMP,
+    problem_description TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_orders_car
@@ -133,7 +129,10 @@ CREATE TABLE orders (
     CONSTRAINT chk_orders_status
         CHECK (status IN (
             'new',
+            'confirmed',
+            'accepted',
             'diagnostics',
+            'waiting_parts',
             'in_progress',
             'ready',
             'closed',
@@ -286,7 +285,10 @@ CREATE TABLE order_status_history (
     CONSTRAINT chk_status_history_old_status
         CHECK (old_status IS NULL OR old_status IN (
             'new',
+            'confirmed',
+            'accepted',
             'diagnostics',
+            'waiting_parts',
             'in_progress',
             'ready',
             'closed',
@@ -296,7 +298,10 @@ CREATE TABLE order_status_history (
     CONSTRAINT chk_status_history_new_status
         CHECK (new_status IN (
             'new',
+            'confirmed',
+            'accepted',
             'diagnostics',
+            'waiting_parts',
             'in_progress',
             'ready',
             'closed',
@@ -305,48 +310,6 @@ CREATE TABLE order_status_history (
 );
 
 
--- 1. Запрет пересечения активных заказов в одном рабочем боксе
-CREATE OR REPLACE FUNCTION check_bay_availability()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    IF NEW.bay_id IS NULL OR NEW.status IN ('cancelled', 'closed') THEN
-        RETURN NEW;
-    END IF;
-
-    PERFORM 1
-    FROM work_bays
-    WHERE id = NEW.bay_id
-    FOR UPDATE;
-
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'Рабочий бокс с ID % не найден', NEW.bay_id;
-    END IF;
-
-    IF EXISTS (
-        SELECT 1
-        FROM orders o
-        WHERE o.bay_id = NEW.bay_id
-          AND o.id IS DISTINCT FROM NEW.id
-          AND o.status NOT IN ('cancelled', 'closed')
-          AND o.scheduled_start < NEW.scheduled_end
-          AND NEW.scheduled_start < o.scheduled_end
-    ) THEN
-        RAISE EXCEPTION
-            'Рабочий бокс % уже занят в указанный промежуток времени', NEW.bay_id
-            USING ERRCODE = '23P01';
-    END IF;
-
-    RETURN NEW;
-END;
-$$;
-
-CREATE TRIGGER trg_check_bay_availability
-BEFORE INSERT OR UPDATE OF bay_id, scheduled_start, scheduled_end, status
-ON orders
-FOR EACH ROW
-EXECUTE FUNCTION check_bay_availability();
 
 -- Контроль и корректировка остатков запчастей на складе
 CREATE OR REPLACE FUNCTION adjust_part_stock(p_part_id BIGINT, p_delta INTEGER)
@@ -577,3 +540,45 @@ FOR EACH ROW
 EXECUTE FUNCTION check_order_fully_paid();
 
 COMMIT;
+
+-- Проверка максимальной вместимости автосервиса
+CREATE OR REPLACE FUNCTION check_workshop_capacity()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_max_cars INTEGER;
+    v_current_cars INTEGER;
+BEGIN
+    IF NEW.status IN ('cancelled', 'closed') THEN
+        RETURN NEW;
+    END IF;
+    SELECT max_cars
+    INTO v_max_cars
+    FROM workshop_settings
+    WHERE id = 1
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Настройки автосервиса не найдены';
+    END IF;
+    SELECT COUNT(DISTINCT o.car_id)
+    INTO v_current_cars
+    FROM orders o
+    WHERE o.id IS DISTINCT FROM NEW.id
+      AND o.car_id <> NEW.car_id
+      AND o.status NOT IN ('cancelled', 'closed')
+      AND o.scheduled_start < NEW.scheduled_end
+      AND NEW.scheduled_start < o.scheduled_end;
+    IF v_current_cars >= v_max_cars THEN
+        RAISE EXCEPTION
+            'Превышена максимальная вместимость автосервиса. Максимум: % автомобилей',
+            v_max_cars;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_check_workshop_capacity
+BEFORE INSERT OR UPDATE OF car_id, scheduled_start, scheduled_end, status
+ON orders
+FOR EACH ROW
+EXECUTE FUNCTION check_workshop_capacity();
