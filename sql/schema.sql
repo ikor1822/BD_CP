@@ -9,31 +9,33 @@ CREATE TABLE clients (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- АВТОМОБИЛИ
+CREATE TABLE car_models (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    brand VARCHAR(100) NOT NULL,
+    model VARCHAR(100) NOT NULL,
+    CONSTRAINT uq_car_models_brand_model UNIQUE (brand, model)
+);
+
 CREATE TABLE cars (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     client_id BIGINT NOT NULL,
+    model_id BIGINT NOT NULL,
     vin VARCHAR(17) NOT NULL UNIQUE,
     license_plate VARCHAR(15) NOT NULL UNIQUE,
-    brand VARCHAR(100) NOT NULL,
-    model VARCHAR(100) NOT NULL,
     year SMALLINT NOT NULL,
     mileage INTEGER NOT NULL DEFAULT 0,
 
     CONSTRAINT fk_cars_client
-        FOREIGN KEY (client_id)
-        REFERENCES clients(id)
-        ON DELETE RESTRICT
-        ON UPDATE CASCADE,
+        FOREIGN KEY (client_id) REFERENCES clients(id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
 
-    CONSTRAINT chk_cars_vin
-        CHECK (vin ~ '^[A-HJ-NPR-Z0-9]{17}$'),
+    CONSTRAINT fk_cars_model
+        FOREIGN KEY (model_id) REFERENCES car_models(id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
 
-    CONSTRAINT chk_cars_year
-        CHECK (year >= 1950),
-
-    CONSTRAINT chk_cars_mileage
-        CHECK (mileage >= 0)
+    CONSTRAINT chk_cars_vin CHECK (vin ~ '^[A-HJ-NPR-Z0-9]{17}$'),
+    CONSTRAINT chk_cars_year CHECK (year >= 1950),
+    CONSTRAINT chk_cars_mileage CHECK (mileage >= 0)
 );
 
 -- СОТРУДНИКИ
