@@ -101,7 +101,6 @@ CREATE TABLE orders (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     car_id BIGINT NOT NULL,
     manager_id BIGINT,
-    bay_id BIGINT,
     status VARCHAR(20) NOT NULL DEFAULT 'new',
     booking_source VARCHAR(10) NOT NULL DEFAULT 'staff',
     scheduled_start TIMESTAMP NOT NULL,
