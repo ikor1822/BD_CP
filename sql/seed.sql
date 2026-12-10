@@ -115,11 +115,10 @@ SELECT 'PART-'||lpad(n::text,4,'0'),pn.a[((n-1)%20)+1],mk.a[((n*3-1)%10)+1],
        1000+(n*7)%45,3+(n%8)
 FROM generate_series(1,100) g(n) CROSS JOIN pn CROSS JOIN mk;
 
-INSERT INTO orders(car_id,manager_id,bay_id,status,booking_source,scheduled_start,scheduled_end,completed_at,problem_description,created_at)
+INSERT INTO orders(car_id,manager_id,status,booking_source,scheduled_start,scheduled_end,completed_at,problem_description,created_at)
 SELECT
     car_ids.id,
     CASE WHEN n = 493 THEN NULL ELSE CASE WHEN n%2=0 THEN 1 ELSE 2 END END,
-    NULL,
     CASE
         WHEN n <= 480 THEN 'closed'
         WHEN n <= 492 THEN 'cancelled'

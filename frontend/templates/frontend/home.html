@@ -1,0 +1,35 @@
+
+{% extends "frontend/base.html" %}
+
+{% block title %}Главная — AutoService{% endblock %}
+
+{% block content %}
+
+<div class="page-heading">
+    <h1>Главная панель</h1>
+    <p>Обзор работы автосервиса</p>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">Всего заказов</div>
+        <div class="stat-value" id="orders-count">Загрузка...</div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-label">Клиенты</div>
+        <div class="stat-value" id="clients-count">Загрузка...</div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-label">Автомобили</div>
+        <div class="stat-value" id="cars-count">Загрузка...</div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-label">Выручка</div>
+        <div class="stat-value" id="revenue-total">Загрузка...</div>
+    </div>
+</div>
+
+{% endblock %}

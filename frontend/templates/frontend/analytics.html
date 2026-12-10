@@ -1,0 +1,137 @@
+
+{% extends "frontend/base.html" %}
+
+{% block title %}Аналитика — AutoService{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <h1>Аналитика</h1>
+    <p>Финансовые показатели и эффективность автосервиса</p>
+</div>
+
+<h3>Клиенты и задолженности</h3>
+<div class="table-container">
+    <table class="orders-table">
+        <thead>
+            <tr>
+                <th>Клиент</th>
+                <th>Телефон</th>
+                <th>Автомобили</th>
+                <th>Заказы</th>
+                <th>Затраты</th>
+                <th>Задолженность</th>
+            </tr>
+        </thead>
+        <tbody id="clients-analytics">
+            <tr><td colspan="6">Загрузка...</td></tr>
+        </tbody>
+    </table>
+</div>
+<div id="clients-analytics-pagination" class="table-pagination"></div>
+
+<h3 class="mt-4">Выручка по категориям услуг</h3>
+<div class="table-container">
+    <table class="orders-table">
+        <thead>
+            <tr>
+                <th>Категория</th>
+                <th>Количество позиций</th>
+                <th>Количество услуг</th>
+                <th>Выручка</th>
+            </tr>
+        </thead>
+        <tbody id="categories-analytics">
+            <tr><td colspan="4">Загрузка...</td></tr>
+        </tbody>
+    </table>
+</div>
+<div id="categories-analytics-pagination" class="table-pagination"></div>
+
+<h3 class="mt-4">Рейтинг заказов по стоимости</h3>
+<div class="table-container">
+    <table class="orders-table">
+        <thead>
+            <tr>
+                <th>Место</th>
+                <th>Заказ</th>
+                <th>Статус</th>
+                <th>Стоимость</th>
+                <th>Доля оборота</th>
+            </tr>
+        </thead>
+        <tbody id="orders-analytics">
+            <tr><td colspan="5">Загрузка...</td></tr>
+        </tbody>
+    </table>
+</div>
+<div id="orders-analytics-pagination" class="table-pagination"></div>
+
+<h3 class="mt-4">Динамика выручки и платежей</h3>
+<div class="table-container">
+    <table class="orders-table">
+        <thead>
+            <tr>
+                <th>Дата</th>
+                <th>Заказов</th>
+                <th>Начислено</th>
+                <th>Получено</th>
+                <th>Разница</th>
+                <th>Изменение выручки</th>
+                <th>Накопленные платежи</th>
+            </tr>
+        </thead>
+        <tbody id="daily-analytics">
+            <tr><td colspan="7">Загрузка...</td></tr>
+        </tbody>
+    </table>
+</div>
+<div id="daily-analytics-pagination" class="table-pagination"></div>
+
+<h3 class="mt-4">ABC-сегментация клиентов</h3>
+<div class="table-container">
+    <table class="orders-table">
+        <thead>
+            <tr>
+                <th>Клиент</th>
+                <th>Заказы</th>
+                <th>Начислено</th>
+                <th>Оплачено</th>
+                <th>Долг</th>
+                <th>Рейтинг</th>
+                <th>Сегмент</th>
+            </tr>
+        </thead>
+        <tbody id="abc-analytics">
+            <tr><td colspan="7">Загрузка...</td></tr>
+        </tbody>
+    </table>
+</div>
+<div id="abc-analytics-pagination" class="table-pagination"></div>
+
+<h3 class="mt-4">Эффективность механиков</h3>
+
+<div class="table-container">
+    <table class="orders-table">
+        <thead>
+            <tr>
+                <th>Механик</th>
+                <th>Роль</th>
+                
+                <th>Заказы</th>
+                <th>Выручка</th>
+                <th>Место</th>
+            </tr>
+        </thead>
+        <tbody id="mechanics-analytics">
+            <tr><td colspan="5">Загрузка...</td></tr>
+        </tbody>
+    </table>
+</div>
+<div id="mechanics-analytics-pagination" class="table-pagination"></div>
+
+<button id="refresh-analytics" class="btn btn-primary mt-3">
+    Обновить аналитику
+</button>
+
+<p id="analytics-message" class="orders-message"></p>
+{% endblock %}

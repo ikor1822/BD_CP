@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'drf_spectacular',
     'service',
+    'frontend',
 ]
 
 MIDDLEWARE = [
@@ -143,3 +144,12 @@ SPECTACULAR_SETTINGS = {
     'DESCRIPTION': 'API информационной системы автосервиса',
     'VERSION': '1.0.0',
 }
+
+TEST_RUNNER = "config.test_runner.PostgreSQLSchemaTestRunner"
+
+DATABASES["default"]["TEST"] = {
+    "NAME": "autoservice_test",
+}
+LOGIN_URL = "/login/"
+LOGIN_REDIRECT_URL = "/"
+LOGOUT_REDIRECT_URL = "/login/"

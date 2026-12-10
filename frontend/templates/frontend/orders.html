@@ -1,0 +1,124 @@
+
+{% extends "frontend/base.html" %}
+
+{% block title %}Заказы — AutoService{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <h1>Заказы</h1>
+    <p>Управление заказами автосервиса</p>
+</div>
+
+<div class="orders-toolbar">
+    <input
+        type="text"
+        id="order-search"
+        placeholder="Поиск по автомобилю или клиенту..."
+    >
+
+    <select id="status-filter">
+        <option value="">Все статусы</option>
+        <option value="new">Новый</option>
+        <option value="confirmed">Подтверждён</option>
+        <option value="accepted">Принят</option>
+        <option value="diagnostics">Диагностика</option>
+        <option value="waiting_parts">Ожидание запчастей</option>
+        <option value="in_progress">В работе</option>
+        <option value="ready">Готов</option>
+        <option value="closed">Закрыт</option>
+        <option value="cancelled">Отменён</option>
+    </select>
+</div>
+
+<div class="table-container">
+    <table class="orders-table">
+        <thead>
+            <tr>
+                <th>№</th>
+                <th>Автомобиль</th>
+                <th>Госномер</th>
+                <th>Клиент</th>
+                <th>Дата записи</th>
+                <th>Статус</th>
+                <th>Стоимость</th>
+                <th>Оплачено</th>
+                <th>Долг</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody id="orders-table-body">
+            <tr>
+                <td colspan="10">Загрузка заказов...</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+<div id="orders-pagination" class="table-pagination"></div>
+
+<p id="orders-message" class="orders-message"></p>
+
+<div id="order-modal" class="modal-backdrop" hidden>
+    <section class="order-modal" role="dialog" aria-modal="true" aria-labelledby="order-modal-title">
+        <button type="button" class="modal-close" id="order-modal-close" aria-label="Закрыть">×</button>
+        <div class="modal-eyebrow">ЗАЯВКА НА ОБСЛУЖИВАНИЕ</div>
+        <h2 id="order-modal-title">Заявка</h2>
+        <div id="order-modal-content" class="order-modal-content">
+            <p>Загрузка данных...</p>
+        </div>
+        <div id="order-modal-error" class="modal-error" hidden></div>
+        <div id="order-confirm-fields" class="confirm-fields" hidden>
+            <label>Ожидаемая дата выдачи
+                <input id="confirm-end" type="date">
+            </label>
+        </div>
+        <section id="order-services-panel" class="payment-panel order-parts-panel" hidden>
+            <h3>Услуги по заказу</h3>
+            <div id="order-services-list"></div>
+            <form id="order-services-form" class="confirm-fields">
+                <label>Услуга
+                    <select id="order-service-select" required></select>
+                </label>
+                <label>Количество
+                    <input id="order-service-quantity" type="number" min="1" step="1" value="1" required>
+                </label>
+                <div id="order-service-price-hint" class="detail-item-wide"></div>
+                <div class="detail-item-wide"><button class="btn btn-primary" type="submit">Добавить услугу в заказ</button></div>
+            </form>
+        </section>
+        <section id="order-parts-panel" class="payment-panel order-parts-panel" hidden>
+            <h3>Запчасти по заказу</h3>
+            <div id="order-parts-list"></div>
+            <form id="order-parts-form" class="confirm-fields">
+                <label>Запчасть со склада
+                    <select id="order-part-select" required></select>
+                </label>
+                <label>Количество
+                    <input id="order-part-quantity" type="number" min="1" step="1" value="1" required>
+                </label>
+                <div id="order-part-stock-hint" class="detail-item-wide"></div>
+                <div class="detail-item-wide"><button class="btn btn-primary" type="submit">Списать со склада и добавить в заказ</button></div>
+            </form>
+        </section>
+        <section id="order-payment-panel" class="payment-panel" hidden>
+            <h3>Оплата заказа</h3>
+            <div id="order-payment-summary" class="payment-summary"></div>
+            <form id="order-payment-form" class="confirm-fields">
+                <label>Сумма оплаты, ₽<input id="order-payment-amount" type="number" min="0.01" step="0.01" required></label>
+                <label>Способ оплаты<select id="order-payment-method" required><option value="cash">Наличные</option><option value="card">Карта</option><option value="transfer">Перевод</option></select></label>
+                <div class="detail-item-wide"><button class="btn btn-primary" type="submit">Зарегистрировать оплату</button></div>
+            </form>
+            <div id="order-payment-history"></div>
+        </section>
+        <label id="reject-reason-wrap" class="reject-reason" hidden>Причина отклонения
+            <textarea id="reject-reason" rows="3" maxlength="500" placeholder="Укажите причину, которую увидит клиент"></textarea>
+        </label>
+        <div class="order-modal-actions" id="order-modal-actions">
+            <button type="button" class="btn btn-primary" id="modal-confirm">Подтвердить запись</button>
+            <button type="button" class="btn btn-danger" id="modal-reject">Отклонить</button>
+            <button type="button" class="btn btn-primary" id="modal-next-stage" hidden>Следующий этап</button>
+            <button type="button" class="btn btn-success" id="modal-close-order" hidden>Закрыть заказ</button>
+            <button type="button" class="btn btn-light" id="modal-cancel">Закрыть</button>
+        </div>
+    </section>
+</div>
+{% endblock %}

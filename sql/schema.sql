@@ -25,14 +25,10 @@ CREATE TABLE cars (
     year SMALLINT NOT NULL,
     mileage INTEGER NOT NULL DEFAULT 0,
 
-    CONSTRAINT fk_cars_client
-        FOREIGN KEY (client_id) REFERENCES clients(id)
-        ON DELETE RESTRICT ON UPDATE CASCADE,
-
-    CONSTRAINT fk_cars_model
-        FOREIGN KEY (model_id) REFERENCES car_models(id)
-        ON DELETE RESTRICT ON UPDATE CASCADE,
-
+    CONSTRAINT fk_cars_client FOREIGN KEY (client_id)
+        REFERENCES clients(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_cars_model FOREIGN KEY (model_id)
+        REFERENCES car_models(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT chk_cars_vin CHECK (vin ~ '^[A-HJ-NPR-Z0-9]{17}$'),
     CONSTRAINT chk_cars_year CHECK (year >= 1950),
     CONSTRAINT chk_cars_mileage CHECK (mileage >= 0)
@@ -53,6 +49,7 @@ CREATE TABLE employees (
     CONSTRAINT chk_employees_hourly_rate
         CHECK (hourly_rate > 0)
 );
+
 
 -- Настройки вместимости автосервиса. Одна строка блокируется при создании записи.
 CREATE TABLE workshop_settings (
@@ -121,11 +118,6 @@ CREATE TABLE orders (
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
-    CONSTRAINT fk_orders_bay
-        FOREIGN KEY (bay_id)
-        REFERENCES work_bays(id)
-        ON DELETE RESTRICT
-        ON UPDATE CASCADE,
 
     CONSTRAINT chk_orders_status
         CHECK (status IN (
@@ -541,45 +533,3 @@ FOR EACH ROW
 EXECUTE FUNCTION check_order_fully_paid();
 
 COMMIT;
-
--- Проверка максимальной вместимости автосервиса
-CREATE OR REPLACE FUNCTION check_workshop_capacity()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-DECLARE
-    v_max_cars INTEGER;
-    v_current_cars INTEGER;
-BEGIN
-    IF NEW.status IN ('cancelled', 'closed') THEN
-        RETURN NEW;
-    END IF;
-    SELECT max_cars
-    INTO v_max_cars
-    FROM workshop_settings
-    WHERE id = 1
-    FOR UPDATE;
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'Настройки автосервиса не найдены';
-    END IF;
-    SELECT COUNT(DISTINCT o.car_id)
-    INTO v_current_cars
-    FROM orders o
-    WHERE o.id IS DISTINCT FROM NEW.id
-      AND o.car_id <> NEW.car_id
-      AND o.status NOT IN ('cancelled', 'closed')
-      AND o.scheduled_start < NEW.scheduled_end
-      AND NEW.scheduled_start < o.scheduled_end;
-    IF v_current_cars >= v_max_cars THEN
-        RAISE EXCEPTION
-            'Превышена максимальная вместимость автосервиса. Максимум: % автомобилей',
-            v_max_cars;
-    END IF;
-    RETURN NEW;
-END;
-$$;
-CREATE TRIGGER trg_check_workshop_capacity
-BEFORE INSERT OR UPDATE OF car_id, scheduled_start, scheduled_end, status
-ON orders
-FOR EACH ROW
-EXECUTE FUNCTION check_workshop_capacity();

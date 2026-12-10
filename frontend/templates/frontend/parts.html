@@ -1,0 +1,65 @@
+
+{% extends "frontend/base.html" %}
+
+{% block title %}Запчасти — AutoService{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <h1>Запчасти</h1>
+    <p>Управление складскими остатками</p>
+</div>
+
+<div class="orders-toolbar">
+    <input type="text" id="part-search"
+           placeholder="Поиск по артикулу, названию или производителю...">
+    <button class="btn btn-primary" id="add-part">
+        Добавить запчасть
+    </button>
+</div>
+
+<form id="part-form" class="mb-4" hidden>
+    <input type="hidden" id="part-id">
+
+    <div class="orders-toolbar">
+        <input id="part-sku" placeholder="Артикул" required>
+        <input id="part-name" placeholder="Название" required>
+        <input id="part-manufacturer" placeholder="Производитель" required>
+        <input id="part-purchase" type="number" min="0" step="0.01"
+               placeholder="Закупочная цена" required>
+        <input id="part-sale" type="number" min="0" step="0.01"
+               placeholder="Продажная цена" required>
+        <input id="part-stock" type="number" min="0" step="1"
+               placeholder="Количество" required>
+        <input id="part-min-stock" type="number" min="0" step="1"
+               placeholder="Мин. остаток" required>
+
+        <button class="btn btn-primary" type="submit">Сохранить</button>
+        <button class="btn btn-secondary" type="button"
+                id="cancel-part">Отмена</button>
+    </div>
+</form>
+
+<div class="table-container">
+    <table class="orders-table">
+        <thead>
+            <tr>
+                <th>№</th>
+                <th>Артикул</th>
+                <th>Название</th>
+                <th>Производитель</th>
+                <th>Закупка</th>
+                <th>Продажа</th>
+                <th>Остаток</th>
+                <th>Мин. остаток</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody id="parts-table-body">
+            <tr><td colspan="9">Загрузка...</td></tr>
+        </tbody>
+    </table>
+</div>
+<div id="parts-pagination" class="table-pagination"></div>
+
+<p id="parts-message" class="orders-message"></p>
+{% endblock %}

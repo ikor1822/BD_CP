@@ -35,7 +35,6 @@ SELECT
     o.completed_at,
     o.car_id,
     o.manager_id,
-    o.bay_id,
     COALESCE(s.services_total, 0)::NUMERIC(12, 2) AS services_total,
     COALESCE(p.parts_total, 0)::NUMERIC(12, 2) AS parts_total,
     (COALESCE(s.services_total, 0) + COALESCE(p.parts_total, 0))::NUMERIC(12, 2) AS order_total,
@@ -70,11 +69,10 @@ SELECT
     car.id AS car_id,
     car.vin,
     car.license_plate,
-    car.brand,
-    car.model,
+    cm.brand,
+    cm.model,
     car.year AS car_year,
     car.mileage,
-    wb.name AS bay_name,
     emp.full_name AS manager_name,
     ofs.services_total,
     ofs.parts_total,
@@ -84,8 +82,8 @@ SELECT
     ofs.payment_status
 FROM orders o
 JOIN cars car ON car.id = o.car_id
+JOIN car_models cm ON cm.id = car.model_id
 JOIN clients c ON c.id = car.client_id
-LEFT JOIN work_bays wb ON wb.id = o.bay_id
 LEFT JOIN employees emp ON emp.id = o.manager_id
 LEFT JOIN v_order_financial_summary ofs ON ofs.order_id = o.id;
 
@@ -94,42 +92,40 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS mv_mechanic_and_bay_performance AS
 WITH order_service_rev AS (
     SELECT
         os.mechanic_id,
-        o.bay_id,
-        o.id AS order_id,
+            o.id AS order_id,
         o.status,
-        SUM(os.quantity * os.price_at_order)::NUMERIC(12, 2) AS service_revenue,
-        SUM(os.quantity * srv.norm_hours)::NUMERIC(10, 2) AS total_norm_hours
+        SUM(os.quantity * os.price_at_order)::NUMERIC(12, 2) AS service_revenue
     FROM order_services os
     JOIN orders o ON o.id = os.order_id
-    JOIN services srv ON srv.id = os.service_id
     WHERE o.status <> 'cancelled'
-    GROUP BY os.mechanic_id, o.bay_id, o.id, o.status
+    GROUP BY os.mechanic_id, o.id, o.status
 )
 SELECT
     COALESCE(e.id, 0) AS mechanic_id,
     COALESCE(e.full_name, 'Не назначен') AS mechanic_name,
     COALESCE(e.role, 'unassigned') AS mechanic_role,
-    COALESCE(wb.name, 'Без бокса') AS bay_name,
     COUNT(DISTINCT osr.order_id) AS orders_count,
     COALESCE(SUM(osr.service_revenue), 0)::NUMERIC(12, 2) AS service_revenue,
-    COALESCE(SUM(osr.total_norm_hours), 0)::NUMERIC(10, 2) AS total_norm_hours,
     RANK() OVER (ORDER BY COALESCE(SUM(osr.service_revenue), 0) DESC) AS revenue_rank
 FROM order_service_rev osr
 LEFT JOIN employees e ON e.id = osr.mechanic_id
-LEFT JOIN work_bays wb ON wb.id = osr.bay_id
-GROUP BY e.id, e.full_name, e.role, wb.name;
+GROUP BY e.id, e.full_name, e.role;
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_mv_mech_bay_perf_unique
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mv_mechanic_perf_unique
 ON mv_mechanic_and_bay_performance (mechanic_id, bay_name);
 
 -- 4. Функция обновления материализованного представления
 CREATE OR REPLACE FUNCTION fn_refresh_analytics_views()
 RETURNS VOID
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
 AS $$
 BEGIN
-    REFRESH MATERIALIZED VIEW mv_mechanic_and_bay_performance;
+    REFRESH MATERIALIZED VIEW public.mv_mechanic_and_bay_performance;
 END;
 $$;
+GRANT EXECUTE ON FUNCTION fn_refresh_analytics_views()
+TO autoservice_app;
 
 COMMIT;
