@@ -1,0 +1,64 @@
+
+{% extends "frontend/base.html" %}
+
+{% block title %}Оплаты — AutoService{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <h1>Оплаты</h1>
+    <p>Учёт платежей по заказам</p>
+</div>
+
+<div class="orders-toolbar">
+    <input id="payment-search" placeholder="Поиск по номеру заказа...">
+    <select id="payment-status">
+        <option value="">Все статусы</option>
+        <option value="paid">Оплачено</option>
+        <option value="pending">Ожидает оплаты</option>
+        <option value="refunded">Возвращено</option>
+    </select>
+    <button class="btn btn-primary" id="add-payment">
+        Зарегистрировать оплату
+    </button>
+</div>
+
+<form id="payment-form" class="mb-4" hidden>
+    <div class="orders-toolbar">
+        <select id="payment-order" required>
+            <option value="">Выберите заказ</option>
+        </select>
+        <input id="payment-amount" type="number" min="0.01"
+               step="0.01" placeholder="Сумма" required>
+        <select id="payment-method" required>
+            <option value="">Способ оплаты</option>
+            <option value="cash">Наличные</option>
+            <option value="card">Карта</option>
+            <option value="transfer">Перевод</option>
+        </select>
+        <button class="btn btn-primary" type="submit">Провести оплату</button>
+        <button class="btn btn-secondary" type="button"
+                id="cancel-payment">Отмена</button>
+    </div>
+</form>
+
+<div class="table-container">
+    <table class="orders-table">
+        <thead>
+            <tr>
+                <th>№</th>
+                <th>Заказ</th>
+                <th>Сумма</th>
+                <th>Способ оплаты</th>
+                <th>Статус</th>
+                <th>Дата оплаты</th>
+            </tr>
+        </thead>
+        <tbody id="payments-table-body">
+            <tr><td colspan="6">Загрузка...</td></tr>
+        </tbody>
+    </table>
+</div>
+<div id="payments-pagination" class="table-pagination"></div>
+
+<p id="payments-message" class="orders-message"></p>
+{% endblock %}

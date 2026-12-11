@@ -9,31 +9,29 @@ CREATE TABLE clients (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- АВТОМОБИЛИ
+CREATE TABLE car_models (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    brand VARCHAR(100) NOT NULL,
+    model VARCHAR(100) NOT NULL,
+    CONSTRAINT uq_car_models_brand_model UNIQUE (brand, model)
+);
+
 CREATE TABLE cars (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     client_id BIGINT NOT NULL,
+    model_id BIGINT NOT NULL,
     vin VARCHAR(17) NOT NULL UNIQUE,
     license_plate VARCHAR(15) NOT NULL UNIQUE,
-    brand VARCHAR(100) NOT NULL,
-    model VARCHAR(100) NOT NULL,
     year SMALLINT NOT NULL,
     mileage INTEGER NOT NULL DEFAULT 0,
 
-    CONSTRAINT fk_cars_client
-        FOREIGN KEY (client_id)
-        REFERENCES clients(id)
-        ON DELETE RESTRICT
-        ON UPDATE CASCADE,
-
-    CONSTRAINT chk_cars_vin
-        CHECK (vin ~ '^[A-HJ-NPR-Z0-9]{17}$'),
-
-    CONSTRAINT chk_cars_year
-        CHECK (year >= 1950),
-
-    CONSTRAINT chk_cars_mileage
-        CHECK (mileage >= 0)
+    CONSTRAINT fk_cars_client FOREIGN KEY (client_id)
+        REFERENCES clients(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_cars_model FOREIGN KEY (model_id)
+        REFERENCES car_models(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT chk_cars_vin CHECK (vin ~ '^[A-HJ-NPR-Z0-9]{17}$'),
+    CONSTRAINT chk_cars_year CHECK (year >= 1950),
+    CONSTRAINT chk_cars_mileage CHECK (mileage >= 0)
 );
 
 -- СОТРУДНИКИ
@@ -52,13 +50,14 @@ CREATE TABLE employees (
         CHECK (hourly_rate > 0)
 );
 
--- РАБОЧИЕ БОКСЫ
-CREATE TABLE work_bays (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    name VARCHAR(100) NOT NULL UNIQUE,
-    bay_type VARCHAR(100) NOT NULL,
-    is_operational BOOLEAN NOT NULL DEFAULT TRUE
+
+-- Настройки вместимости автосервиса. Одна строка блокируется при создании записи.
+CREATE TABLE workshop_settings (
+    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    max_cars INTEGER NOT NULL DEFAULT 10 CHECK (max_cars > 0),
+    default_stay_days INTEGER NOT NULL DEFAULT 3 CHECK (default_stay_days > 0)
 );
+INSERT INTO workshop_settings (id, max_cars, default_stay_days) VALUES (1, 10, 3);
 
 -- УСЛУГИ
 CREATE TABLE services (
@@ -66,13 +65,8 @@ CREATE TABLE services (
     name VARCHAR(200) NOT NULL,
     category VARCHAR(100) NOT NULL,
     base_price NUMERIC(10, 2) NOT NULL,
-    norm_hours NUMERIC(5, 2) NOT NULL,
-
     CONSTRAINT chk_services_base_price
-        CHECK (base_price > 0),
-
-    CONSTRAINT chk_services_norm_hours
-        CHECK (norm_hours > 0)
+        CHECK (base_price > 0)
 );
 
 -- ЗАПЧАСТИ
@@ -104,12 +98,12 @@ CREATE TABLE orders (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     car_id BIGINT NOT NULL,
     manager_id BIGINT,
-    bay_id BIGINT,
     status VARCHAR(20) NOT NULL DEFAULT 'new',
     booking_source VARCHAR(10) NOT NULL DEFAULT 'staff',
     scheduled_start TIMESTAMP NOT NULL,
     scheduled_end TIMESTAMP NOT NULL,
     completed_at TIMESTAMP,
+    problem_description TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_orders_car
@@ -124,16 +118,14 @@ CREATE TABLE orders (
         ON DELETE RESTRICT
         ON UPDATE CASCADE,
 
-    CONSTRAINT fk_orders_bay
-        FOREIGN KEY (bay_id)
-        REFERENCES work_bays(id)
-        ON DELETE RESTRICT
-        ON UPDATE CASCADE,
 
     CONSTRAINT chk_orders_status
         CHECK (status IN (
             'new',
+            'confirmed',
+            'accepted',
             'diagnostics',
+            'waiting_parts',
             'in_progress',
             'ready',
             'closed',
@@ -286,7 +278,10 @@ CREATE TABLE order_status_history (
     CONSTRAINT chk_status_history_old_status
         CHECK (old_status IS NULL OR old_status IN (
             'new',
+            'confirmed',
+            'accepted',
             'diagnostics',
+            'waiting_parts',
             'in_progress',
             'ready',
             'closed',
@@ -296,7 +291,10 @@ CREATE TABLE order_status_history (
     CONSTRAINT chk_status_history_new_status
         CHECK (new_status IN (
             'new',
+            'confirmed',
+            'accepted',
             'diagnostics',
+            'waiting_parts',
             'in_progress',
             'ready',
             'closed',
@@ -305,48 +303,6 @@ CREATE TABLE order_status_history (
 );
 
 
--- 1. Запрет пересечения активных заказов в одном рабочем боксе
-CREATE OR REPLACE FUNCTION check_bay_availability()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    IF NEW.bay_id IS NULL OR NEW.status IN ('cancelled', 'closed') THEN
-        RETURN NEW;
-    END IF;
-
-    PERFORM 1
-    FROM work_bays
-    WHERE id = NEW.bay_id
-    FOR UPDATE;
-
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'Рабочий бокс с ID % не найден', NEW.bay_id;
-    END IF;
-
-    IF EXISTS (
-        SELECT 1
-        FROM orders o
-        WHERE o.bay_id = NEW.bay_id
-          AND o.id IS DISTINCT FROM NEW.id
-          AND o.status NOT IN ('cancelled', 'closed')
-          AND o.scheduled_start < NEW.scheduled_end
-          AND NEW.scheduled_start < o.scheduled_end
-    ) THEN
-        RAISE EXCEPTION
-            'Рабочий бокс % уже занят в указанный промежуток времени', NEW.bay_id
-            USING ERRCODE = '23P01';
-    END IF;
-
-    RETURN NEW;
-END;
-$$;
-
-CREATE TRIGGER trg_check_bay_availability
-BEFORE INSERT OR UPDATE OF bay_id, scheduled_start, scheduled_end, status
-ON orders
-FOR EACH ROW
-EXECUTE FUNCTION check_bay_availability();
 
 -- Контроль и корректировка остатков запчастей на складе
 CREATE OR REPLACE FUNCTION adjust_part_stock(p_part_id BIGINT, p_delta INTEGER)

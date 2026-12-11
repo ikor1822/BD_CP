@@ -1,0 +1,52 @@
+
+{% extends "frontend/base.html" %}
+
+{% block title %}Клиенты — AutoService{% endblock %}
+
+{% block content %}
+<div class="page-heading">
+    <h1>Клиенты</h1>
+    <p>Управление клиентами автосервиса</p>
+</div>
+
+<div class="orders-toolbar">
+    <input type="text" id="client-search"
+           placeholder="Поиск по имени, телефону или email...">
+    <button class="btn btn-primary" id="add-client">
+        Добавить клиента
+    </button>
+</div>
+
+<form id="client-form" class="mb-4" hidden>
+    <input type="hidden" id="client-id">
+
+    <div class="orders-toolbar">
+        <input id="client-name" placeholder="ФИО" required>
+        <input id="client-phone" placeholder="Телефон" required>
+        <input id="client-email" type="email" placeholder="Email">
+        <button class="btn btn-primary" type="submit">Сохранить</button>
+        <button class="btn btn-secondary" type="button" id="cancel-client">Отмена</button>
+    </div>
+</form>
+
+<div class="table-container">
+    <table class="orders-table">
+        <thead>
+            <tr>
+                <th>№</th>
+                <th>ФИО</th>
+                <th>Телефон</th>
+                <th>Email</th>
+                <th>Дата регистрации</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody id="clients-table-body">
+            <tr><td colspan="6">Загрузка...</td></tr>
+        </tbody>
+    </table>
+</div>
+<div id="clients-pagination" class="table-pagination"></div>
+
+<p id="clients-message" class="orders-message"></p>
+{% endblock %}

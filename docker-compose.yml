@@ -4,42 +4,79 @@ services:
     image: postgres:16
     container_name: bd_cp_db
     restart: unless-stopped
-
     environment:
       POSTGRES_DB: ${DB_NAME}
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-
+      POSTGRES_USER: ${DB_ADMIN_USER}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD}
+      DB_APP_USER: ${DB_APP_USER}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
     ports:
       - "5433:5432"
-
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
-      - ./sql/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
-      - ./sql/init/create_app_role.sql:/docker-entrypoint-initdb.d/03_create_app_role.sql:ro
-
+      - ./sql/roles.sh:/docker-entrypoint-initdb.d/02_roles.sh:ro
+      - ./sql/functions_and_procedures.sql:/docker-entrypoint-initdb.d/03_functions_and_procedures.sql:ro
+      - ./sql/audit_and_triggers.sql:/docker-entrypoint-initdb.d/04_audit_and_triggers.sql:ro
+      - ./sql/views_and_matview.sql:/docker-entrypoint-initdb.d/05_views_and_matview.sql:ro
+      - ./sql/seed.sql:/docker-entrypoint-initdb.d/06_seed.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_ADMIN_USER} -d ${DB_NAME}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
+      start_period: 30s
+
+  migrate:
+    build: .
+    container_name: bd_cp_migrate
+    command: python manage.py migrate --noinput
+    env_file:
+      - .env
+    environment:
+      DB_USER: ${DB_ADMIN_USER}
+      DB_PASSWORD: ${DB_ADMIN_PASSWORD}
+      DB_HOST: db
+      DB_PORT: 5432
+    volumes:
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
 
   web:
     build: .
     container_name: bd_cp_web
     restart: unless-stopped
-
     env_file:
       - .env
-
     environment:
+      DB_USER: ${DB_APP_USER}
+      DB_PASSWORD: ${DB_APP_PASSWORD}
       DB_HOST: db
       DB_PORT: 5432
-
+    volumes:
+      - .:/app
     ports:
       - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
+  test:
+    profiles: ["test"]
+    build: .
+    env_file:
+      - .env
+    environment:
+      DB_USER: ${DB_ADMIN_USER}
+      DB_PASSWORD: ${DB_ADMIN_PASSWORD}
+      DB_HOST: db
+      DB_PORT: 5432
+    volumes:
+      - .:/app
+    command: python manage.py test service --verbosity 2
     depends_on:
       db:
         condition: service_healthy

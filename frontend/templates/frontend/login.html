@@ -1,0 +1,24 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход — AutoService</title>
+    <link rel="stylesheet" href="{% static 'frontend/style.css' %}?v=10">
+</head>
+<body class="auth-page">
+    <main class="auth-shell">
+        <section class="auth-card auth-card-login" aria-labelledby="login-title">
+            {% if form.errors %}<div class="auth-alert" role="alert">Неверный логин или пароль. Проверьте данные и попробуйте ещё раз.</div>{% endif %}
+            <form method="post" class="register-form">
+                {% csrf_token %}
+                <div class="auth-field"><label for="username">Логин</label><input class="auth-input" type="text" id="username" name="username" autocomplete="username" required autofocus placeholder="Ваш логин"></div>
+                <div class="auth-field"><label for="password">Пароль</label><input class="auth-input" type="password" id="password" name="password" autocomplete="current-password" required placeholder="Ваш пароль"></div>
+                <button type="submit" class="auth-submit">Войти <span aria-hidden="true">→</span></button>
+            </form>
+            <div class="auth-footer">Нет аккаунта? <a href="{% url 'register' %}">Зарегистрироваться</a></div>
+        </section>
+    </main>
+</body>
+</html>
