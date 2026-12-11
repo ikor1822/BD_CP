@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import serializers
 from drf_spectacular.utils import extend_schema, inline_serializer
+from frontend.models import UserProfile
 from .models import (
     Client,
     Car,
@@ -162,6 +163,39 @@ class ClientViewSet(viewsets.ModelViewSet):
             return Client.objects.filter(pk=profile.client_id)
 
         return Client.objects.none()
+
+    def destroy(self, request, *args, **kwargs):
+        """Удаляет клиента вместе с автомобилями, если ни у одного нет заказов.
+
+        Заказы, включая отменённые, блокируют удаление, чтобы не терять историю.
+        Профиль пользователя сохраняется, но отвязывается от удаляемого клиента.
+        """
+        with transaction.atomic():
+            client = get_object_or_404(
+                Client.objects.select_for_update(),
+                pk=self.get_object().pk,
+            )
+            cars = list(
+                Car.objects.select_for_update()
+                .filter(client_id=client.pk)
+                .values_list("id", flat=True)
+            )
+
+            if cars and Order.objects.filter(car_id__in=cars).exists():
+                return Response(
+                    {"detail": "Нельзя удалить клиента: у его автомобилей есть заказы."},
+                    status=409,
+                )
+
+            # Сохраняем учётную запись Django, отвязывая профиль от клиента.
+            UserProfile.objects.filter(client_id=client.pk).update(client=None)
+
+            # Сначала удаляем автомобили, затем клиента: FK cars.client_id имеет RESTRICT.
+            if cars:
+                Car.objects.filter(id__in=cars).delete()
+            client.delete()
+
+        return Response(status=204)
 
 
 class CarViewSet(viewsets.ModelViewSet):

@@ -104,6 +104,7 @@ SELECT
     COALESCE(e.id, 0) AS mechanic_id,
     COALESCE(e.full_name, 'Не назначен') AS mechanic_name,
     COALESCE(e.role, 'unassigned') AS mechanic_role,
+    'Не применяется'::VARCHAR(100) AS bay_name,
     COUNT(DISTINCT osr.order_id) AS orders_count,
     COALESCE(SUM(osr.service_revenue), 0)::NUMERIC(12, 2) AS service_revenue,
     RANK() OVER (ORDER BY COALESCE(SUM(osr.service_revenue), 0) DESC) AS revenue_rank
