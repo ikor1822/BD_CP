@@ -99,7 +99,7 @@ WHERE ofs.order_status <> 'cancelled'
 ORDER BY cost_rank, ofs.order_id;
 
 
--- 7. отчёт №1 (многоэтапный CTE + LAG): динамика выручки и оплат по дням
+-- 7. ОТЧЁТ №1 (многоэтапный CTE + LAG): динамика выручки и оплат по дням
 WITH daily_orders AS (
     SELECT
         DATE(o.created_at) AS report_date,
@@ -140,7 +140,7 @@ FROM combined_daily
 ORDER BY report_date;
 
 
--- 8. отчёт №2 (многоэтапный CTE): ABC/статусная аналитика клиентов и долгов
+-- 8. ОТЧЁТ №2 (многоэтапный CTE): ABC/статусная аналитика клиентов и долгов
 WITH client_metrics AS (
     SELECT
         c.id AS client_id,
