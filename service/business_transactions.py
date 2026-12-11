@@ -4,8 +4,15 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import (
-    Car, Employee, Order, OrderService, OrderPart, Part,
-    Payment, Service, WorkshopSettings,
+    Car,
+    Employee,
+    Order,
+    OrderPart,
+    OrderService,
+    Part,
+    Payment,
+    Service,
+    WorkshopSettings,
 )
 
 
@@ -20,8 +27,13 @@ def order_completion_timestamp(order):
 
 
 ACTIVE_ORDER_STATUSES = (
-    "new", "confirmed", "accepted", "diagnostics",
-    "waiting_parts", "in_progress", "ready",
+    "new",
+    "confirmed",
+    "accepted",
+    "diagnostics",
+    "waiting_parts",
+    "in_progress",
+    "ready",
 )
 
 
@@ -63,8 +75,9 @@ def create_order_with_items(
     ).values_list("scheduled_start", "scheduled_end")
     events = []
     for left, right in overlaps:
-        events.extend(((max(left, scheduled_start), 1),
-                       (min(right, scheduled_end), -1)))
+        events.extend(
+            ((max(left, scheduled_start), 1), (min(right, scheduled_end), -1))
+        )
     events.extend(((scheduled_start, 1), (scheduled_end, -1)))
     events.sort(key=lambda event: (event[0], event[1]))
     current = peak = 0
@@ -102,7 +115,9 @@ def create_order_with_items(
     part_ids = sorted({int(item["part_id"]) for item in parts})
     locked_parts = {
         part.pk: part
-        for part in Part.objects.select_for_update().filter(pk__in=part_ids).order_by("pk")
+        for part in Part.objects.select_for_update()
+        .filter(pk__in=part_ids)
+        .order_by("pk")
     }
     for item in parts:
         part_id = int(item["part_id"])
@@ -140,13 +155,17 @@ def register_order_payment(*, order_id, amount, method, close_if_fully_paid=Fals
         raise ValueError("Заказ уже закрыт.")
 
     services_total = sum(
-        (row.price_at_order * row.quantity
-         for row in OrderService.objects.filter(order=order)),
+        (
+            row.price_at_order * row.quantity
+            for row in OrderService.objects.filter(order=order)
+        ),
         Decimal("0.00"),
     )
     parts_total = sum(
-        (row.price_at_order * row.quantity
-         for row in OrderPart.objects.filter(order=order)),
+        (
+            row.price_at_order * row.quantity
+            for row in OrderPart.objects.filter(order=order)
+        ),
         Decimal("0.00"),
     )
     paid_total = sum(
@@ -170,7 +189,9 @@ def register_order_payment(*, order_id, amount, method, close_if_fully_paid=Fals
 
     if close_if_fully_paid and paid_total + amount == total:
         if order.status != "ready":
-            raise ValueError("Полностью оплаченный заказ можно закрыть только после завершения ремонта.")
+            raise ValueError(
+                "Полностью оплаченный заказ можно закрыть только после завершения ремонта."
+            )
         order.status = "closed"
         order.completed_at = order_completion_timestamp(order)
         order.save(update_fields=["status", "completed_at"])

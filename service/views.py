@@ -1,58 +1,55 @@
-
 from decimal import Decimal
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import DatabaseError, transaction
 from django.shortcuts import get_object_or_404
-from django.core.exceptions import ObjectDoesNotExist
 from django.utils import timezone
-from rest_framework.permissions import IsAuthenticated
-from rest_framework import viewsets, filters
-from rest_framework.pagination import PageNumberPagination
+from django.utils.dateparse import parse_datetime
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import filters, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import IsAuthenticated, SAFE_METHODS
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import SAFE_METHODS, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework import serializers
-from drf_spectacular.utils import extend_schema, inline_serializer
-from frontend.models import UserProfile
-from .models import (
-    Client,
-    Car,
-    Order,
-    Service,
-    Employee,
-    Part,
-    OrderService,
-    OrderPart,
-    Payment,
-    WorkshopSettings,
-)
 
-from .serializers import (
-    ClientSerializer,
-    CarSerializer,
-    OrderSerializer,
-    ServiceCatalogSerializer,
-    EmployeeSerializer,
-    PartSerializer,
-    OrderServiceSerializer,
-    OrderPartSerializer,
-    PaymentSerializer,
-    BookingSerializer,
-)
+from frontend.models import UserProfile
 
 from .business_transactions import (
-    create_order_with_items, register_order_payment, order_completion_timestamp,
+    create_order_with_items,
+    order_completion_timestamp,
+    register_order_payment,
 )
-from django.utils.dateparse import parse_datetime
-
+from .models import (
+    Car,
+    Client,
+    Employee,
+    Order,
+    OrderPart,
+    OrderService,
+    Part,
+    Payment,
+    Service,
+    WorkshopSettings,
+)
 from .permissions import (
     IsEmployeeOrAdmin,
     get_user_profile,
     is_employee_or_admin,
 )
-
+from .serializers import (
+    BookingSerializer,
+    CarSerializer,
+    ClientSerializer,
+    EmployeeSerializer,
+    OrderPartSerializer,
+    OrderSerializer,
+    OrderServiceSerializer,
+    PartSerializer,
+    PaymentSerializer,
+    ServiceCatalogSerializer,
+)
 
 BookingResponseSerializer = inline_serializer(
     name="BookingResponse",
@@ -99,7 +96,15 @@ class StandardPagination(PageNumberPagination):
 
 def peak_occupancy(start, end, exclude_order_id=None):
     """Максимальное число одновременно занятых мест на заданном интервале."""
-    active = ["new", "confirmed", "accepted", "diagnostics", "waiting_parts", "in_progress", "ready"]
+    active = [
+        "new",
+        "confirmed",
+        "accepted",
+        "diagnostics",
+        "waiting_parts",
+        "in_progress",
+        "ready",
+    ]
     qs = Order.objects.filter(
         status__in=active,
         scheduled_start__lt=end,
@@ -183,7 +188,9 @@ class ClientViewSet(viewsets.ModelViewSet):
 
             if cars and Order.objects.filter(car_id__in=cars).exists():
                 return Response(
-                    {"detail": "Нельзя удалить клиента: у его автомобилей есть заказы."},
+                    {
+                        "detail": "Нельзя удалить клиента: у его автомобилей есть заказы."
+                    },
                     status=409,
                 )
 
@@ -283,9 +290,7 @@ class OrderViewSet(viewsets.ModelViewSet):
             if not profile or profile.role != "client" or not profile.client_id:
                 return queryset.none()
 
-            queryset = queryset.filter(
-                car__client_id=profile.client_id
-            )
+            queryset = queryset.filter(car__client_id=profile.client_id)
 
         status = self.request.query_params.get("status")
         if status:
@@ -294,9 +299,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         client_id = self.request.query_params.get("client_id")
 
         if is_employee_or_admin(user) and client_id:
-            queryset = queryset.filter(
-                car__client_id=client_id
-            )
+            queryset = queryset.filter(car__client_id=client_id)
 
         return queryset
 
@@ -322,8 +325,12 @@ class OrderViewSet(viewsets.ModelViewSet):
         except (ValueError, TypeError, KeyError, ObjectDoesNotExist) as exc:
             raise ValidationError({"order": str(exc)}) from exc
         except DatabaseError as exc:
-            raise ValidationError({"order": "Не удалось оформить заказ. Все изменения отменены."}) from exc
-        return Response(OrderSerializer(order, context={"request": request}).data, status=201)
+            raise ValidationError(
+                {"order": "Не удалось оформить заказ. Все изменения отменены."}
+            ) from exc
+        return Response(
+            OrderSerializer(order, context={"request": request}).data, status=201
+        )
 
     def perform_create(self, serializer):
         try:
@@ -336,15 +343,22 @@ class OrderViewSet(viewsets.ModelViewSet):
                 if Order.objects.filter(
                     car=car,
                     status__in=[
-                        "new", "confirmed", "accepted", "diagnostics",
-                        "waiting_parts", "in_progress", "ready",
+                        "new",
+                        "confirmed",
+                        "accepted",
+                        "diagnostics",
+                        "waiting_parts",
+                        "in_progress",
+                        "ready",
                     ],
                     scheduled_start__lt=end,
                     scheduled_end__gt=start,
                 ).exists():
-                    raise ValidationError({
-                        "booking": "У этого автомобиля уже есть запись на выбранное время."
-                    })
+                    raise ValidationError(
+                        {
+                            "booking": "У этого автомобиля уже есть запись на выбранное время."
+                        }
+                    )
                 serializer.save(
                     status="new",
                     booking_source="website",
@@ -353,9 +367,11 @@ class OrderViewSet(viewsets.ModelViewSet):
         except ValidationError:
             raise
         except DatabaseError as exc:
-            raise ValidationError({
-                "booking": "Не удалось создать запись. Проверьте доступность машиномест и ограничения базы данных."
-            }) from exc
+            raise ValidationError(
+                {
+                    "booking": "Не удалось создать запись. Проверьте доступность машиномест и ограничения базы данных."
+                }
+            ) from exc
 
     @action(detail=True, methods=["get"])
     def cost(self, request, pk=None):
@@ -365,37 +381,28 @@ class OrderViewSet(viewsets.ModelViewSet):
         parts = OrderPart.objects.filter(order=order)
 
         services_total = sum(
-            (
-                item.price_at_order * item.quantity
-                for item in services
-            ),
-            Decimal("0.00")
+            (item.price_at_order * item.quantity for item in services), Decimal("0.00")
         )
 
         parts_total = sum(
-            (
-                item.price_at_order * item.quantity
-                for item in parts
-            ),
-            Decimal("0.00")
+            (item.price_at_order * item.quantity for item in parts), Decimal("0.00")
         )
 
-        return Response({
-            "order_id": order.id,
-            "services_total": services_total,
-            "parts_total": parts_total,
-            "total": services_total + parts_total,
-        })
+        return Response(
+            {
+                "order_id": order.id,
+                "services_total": services_total,
+                "parts_total": parts_total,
+                "total": services_total + parts_total,
+            }
+        )
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
         try:
             with transaction.atomic():
                 order = get_object_or_404(
-                    self.filter_queryset(
-                        self.get_queryset()
-                    ).select_for_update(),
-                    pk=pk
+                    self.filter_queryset(self.get_queryset()).select_for_update(), pk=pk
                 )
 
                 if not is_employee_or_admin(request.user):
@@ -404,68 +411,62 @@ class OrderViewSet(viewsets.ModelViewSet):
                             "Клиент может отменить только новый заказ."
                         )
                 elif order.status == "closed":
-                    raise ValidationError(
-                        "Нельзя отменить закрытый заказ."
-                    )
+                    raise ValidationError("Нельзя отменить закрытый заказ.")
 
                 if order.status == "cancelled":
-                    raise ValidationError(
-                        "Заказ уже отменён."
-                    )
+                    raise ValidationError("Заказ уже отменён.")
 
                 order.status = "cancelled"
                 order.save(update_fields=["status"])
 
         except DatabaseError as exc:
-            raise ValidationError({
-                "order": (
-                    "Не удалось отменить заказ. "
-                    "Проверьте ограничения базы данных."
-                )
-            }) from exc
+            raise ValidationError(
+                {
+                    "order": (
+                        "Не удалось отменить заказ. Проверьте ограничения базы данных."
+                    )
+                }
+            ) from exc
 
-        return Response({
-            "message": "Заказ успешно отменён.",
-            "order_id": order.id,
-            "status": order.status,
-        })
+        return Response(
+            {
+                "message": "Заказ успешно отменён.",
+                "order_id": order.id,
+                "status": order.status,
+            }
+        )
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
         try:
             with transaction.atomic():
-                order = get_object_or_404(
-                    Order.objects.select_for_update(),
-                    pk=pk
-                )
+                order = get_object_or_404(Order.objects.select_for_update(), pk=pk)
 
                 if order.status == "closed":
-                    raise ValidationError(
-                        "Нельзя отменить закрытый заказ."
-                    )
+                    raise ValidationError("Нельзя отменить закрытый заказ.")
 
                 if order.status == "cancelled":
-                    raise ValidationError(
-                        "Заказ уже отменён."
-                    )
+                    raise ValidationError("Заказ уже отменён.")
 
                 order.status = "cancelled"
                 order.save(update_fields=["status"])
 
         except DatabaseError as exc:
-            raise ValidationError({
-                "order": (
-                    "Не удалось отменить заказ. "
-                    "Проверьте ограничения базы данных."
-                )
-            }) from exc
+            raise ValidationError(
+                {
+                    "order": (
+                        "Не удалось отменить заказ. Проверьте ограничения базы данных."
+                    )
+                }
+            ) from exc
 
-        return Response({
-            "message": "Заказ успешно отменён.",
-            "order_id": order.id,
-            "status": order.status,
-        })
-
+        return Response(
+            {
+                "message": "Заказ успешно отменён.",
+                "order_id": order.id,
+                "status": order.status,
+            }
+        )
 
     @action(detail=True, methods=["get"])
     def cost(self, request, pk=None):
@@ -475,94 +476,106 @@ class OrderViewSet(viewsets.ModelViewSet):
         parts = OrderPart.objects.filter(order=order)
 
         services_total = sum(
-            (
-                item.price_at_order * item.quantity
-                for item in services
-            ),
-            Decimal("0.00")
+            (item.price_at_order * item.quantity for item in services), Decimal("0.00")
         )
 
         parts_total = sum(
-            (
-                item.price_at_order * item.quantity
-                for item in parts
-            ),
-            Decimal("0.00")
+            (item.price_at_order * item.quantity for item in parts), Decimal("0.00")
         )
 
-        return Response({
-            "order_id": order.id,
-            "services_total": services_total,
-            "parts_total": parts_total,
-            "total": services_total + parts_total,
-        })
+        return Response(
+            {
+                "order_id": order.id,
+                "services_total": services_total,
+                "parts_total": parts_total,
+                "total": services_total + parts_total,
+            }
+        )
 
     @action(detail=True, methods=["post"])
     def close(self, request, pk=None):
         try:
             with transaction.atomic():
-                order = get_object_or_404(
-                    Order.objects.select_for_update(),
-                    pk=pk
-                )
+                order = get_object_or_404(Order.objects.select_for_update(), pk=pk)
 
                 if order.status != "ready":
-                    raise ValidationError("Закрыть можно только заказ со статусом «Готов». Сначала завершите ремонт.")
+                    raise ValidationError(
+                        "Закрыть можно только заказ со статусом «Готов». Сначала завершите ремонт."
+                    )
 
-                total = sum((x.price_at_order * x.quantity for x in OrderService.objects.filter(order=order)), Decimal("0.00"))
-                total += sum((x.price_at_order * x.quantity for x in OrderPart.objects.filter(order=order)), Decimal("0.00"))
-                paid = sum((x.amount for x in Payment.objects.filter(order=order, status="paid")), Decimal("0.00"))
+                total = sum(
+                    (
+                        x.price_at_order * x.quantity
+                        for x in OrderService.objects.filter(order=order)
+                    ),
+                    Decimal("0.00"),
+                )
+                total += sum(
+                    (
+                        x.price_at_order * x.quantity
+                        for x in OrderPart.objects.filter(order=order)
+                    ),
+                    Decimal("0.00"),
+                )
+                paid = sum(
+                    (
+                        x.amount
+                        for x in Payment.objects.filter(order=order, status="paid")
+                    ),
+                    Decimal("0.00"),
+                )
                 if paid < total:
-                    raise ValidationError(f"Нельзя закрыть заказ: осталось оплатить {total - paid:.2f} руб.")
+                    raise ValidationError(
+                        f"Нельзя закрыть заказ: осталось оплатить {total - paid:.2f} руб."
+                    )
                 order.completed_at = order_completion_timestamp(order)
                 order.status = "closed"
                 order.save(update_fields=["status", "completed_at"])
 
         except DatabaseError as exc:
-            raise ValidationError({"order": f"Не удалось закрыть заказ: {exc}"}) from exc
+            raise ValidationError(
+                {"order": f"Не удалось закрыть заказ: {exc}"}
+            ) from exc
 
-        return Response({
-            "message": "Заказ успешно закрыт.",
-            "order_id": order.id,
-            "status": order.status,
-        })
+        return Response(
+            {
+                "message": "Заказ успешно закрыт.",
+                "order_id": order.id,
+                "status": order.status,
+            }
+        )
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
         try:
             with transaction.atomic():
-                order = get_object_or_404(
-                    Order.objects.select_for_update(),
-                    pk=pk
-                )
+                order = get_object_or_404(Order.objects.select_for_update(), pk=pk)
 
                 if order.status == "closed":
-                    raise ValidationError(
-                        "Нельзя отменить закрытый заказ."
-                    )
+                    raise ValidationError("Нельзя отменить закрытый заказ.")
 
                 if order.status == "cancelled":
-                    raise ValidationError(
-                        "Заказ уже отменён."
-                    )
+                    raise ValidationError("Заказ уже отменён.")
 
                 order.status = "cancelled"
                 order.save(update_fields=["status"])
 
         except DatabaseError as exc:
-            raise ValidationError({
-                "order": (
-                    "Не удалось отменить заказ. "
-                    "Проверьте ограничения базы данных."
-                )
-            }) from exc
+            raise ValidationError(
+                {
+                    "order": (
+                        "Не удалось отменить заказ. Проверьте ограничения базы данных."
+                    )
+                }
+            ) from exc
 
-        return Response({
-            "message": "Заказ успешно отменён.",
-            "order_id": order.id,
-            "status": order.status,
-        })
-
+        return Response(
+            {
+                "message": "Заказ успешно отменён.",
+                "order_id": order.id,
+                "status": order.status,
+            }
+        )
 
     @action(detail=True, methods=["post"])
     def reject(self, request, pk=None):
@@ -570,7 +583,9 @@ class OrderViewSet(viewsets.ModelViewSet):
             raise ValidationError("Отклонять записи может только сотрудник.")
         reason = str(request.data.get("reason", "")).strip()
         if len(reason) < 5:
-            raise ValidationError({"reason": "Укажите причину отклонения (не менее 5 символов)."})
+            raise ValidationError(
+                {"reason": "Укажите причину отклонения (не менее 5 символов)."}
+            )
         with transaction.atomic():
             order = get_object_or_404(Order.objects.select_for_update(), pk=pk)
             if order.status != "new":
@@ -579,13 +594,20 @@ class OrderViewSet(viewsets.ModelViewSet):
             order.save(update_fields=["status"])
             # Триггер БД создаёт запись истории при смене статуса.
             from django.db import connection
+
             with connection.cursor() as cursor:
                 cursor.execute(
                     "UPDATE order_status_history SET comment = %s WHERE id = (SELECT id FROM order_status_history WHERE order_id = %s ORDER BY id DESC LIMIT 1)",
                     [f"Заявка отклонена. Причина: {reason}", order.id],
                 )
-        return Response({"message": "Заявка отклонена.", "order_id": order.id, "status": order.status, "reason": reason})
-
+        return Response(
+            {
+                "message": "Заявка отклонена.",
+                "order_id": order.id,
+                "status": order.status,
+                "reason": reason,
+            }
+        )
 
     @action(detail=True, methods=["post"])
     def confirm(self, request, pk=None):
@@ -599,21 +621,40 @@ class OrderViewSet(viewsets.ModelViewSet):
                     raise ValidationError("Подтвердить можно только новую запись.")
                 end = request.data.get("scheduled_end") or order.scheduled_end
                 from django.utils.dateparse import parse_datetime
+
                 if isinstance(end, str):
                     end = parse_datetime(end)
                 if not end or end <= order.scheduled_start:
-                    raise ValidationError({"scheduled_end": "Дата выдачи должна быть позже даты приезда."})
-                if peak_occupancy(order.scheduled_start, end, exclude_order_id=order.pk) >= settings_row.max_cars:
-                    raise ValidationError(f"На выбранный период нет свободного места. Вместимость автосервиса — {settings_row.max_cars} автомобилей.")
-                employee_id = getattr(get_user_profile(request.user), "employee_id", None)
+                    raise ValidationError(
+                        {"scheduled_end": "Дата выдачи должна быть позже даты приезда."}
+                    )
+                if (
+                    peak_occupancy(
+                        order.scheduled_start, end, exclude_order_id=order.pk
+                    )
+                    >= settings_row.max_cars
+                ):
+                    raise ValidationError(
+                        f"На выбранный период нет свободного места. Вместимость автосервиса — {settings_row.max_cars} автомобилей."
+                    )
+                employee_id = getattr(
+                    get_user_profile(request.user), "employee_id", None
+                )
                 order.manager_id = employee_id
                 order.scheduled_end = end
                 order.status = "confirmed"
                 order.save(update_fields=["manager", "scheduled_end", "status"])
-            return Response({"message": "Запись подтверждена.", "order_id": order.id, "status": order.status})
+            return Response(
+                {
+                    "message": "Запись подтверждена.",
+                    "order_id": order.id,
+                    "status": order.status,
+                }
+            )
         except DatabaseError as exc:
-            raise ValidationError("Не удалось подтвердить запись из-за ограничения базы данных.") from exc
-
+            raise ValidationError(
+                "Не удалось подтвердить запись из-за ограничения базы данных."
+            ) from exc
 
     @action(detail=True, methods=["post"])
     def transition(self, request, pk=None):
@@ -631,12 +672,22 @@ class OrderViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             order = get_object_or_404(Order.objects.select_for_update(), pk=pk)
             if target == "closed":
-                raise ValidationError("Для закрытия используйте действие close после полной оплаты.")
+                raise ValidationError(
+                    "Для закрытия используйте действие close после полной оплаты."
+                )
             if target not in transitions.get(order.status, set()):
-                raise ValidationError(f"Недопустимый переход: {order.status} → {target}.")
+                raise ValidationError(
+                    f"Недопустимый переход: {order.status} → {target}."
+                )
             order.status = target
             order.save(update_fields=["status"])
-        return Response({"message": "Статус заказа обновлён.", "order_id": order.id, "status": order.status})
+        return Response(
+            {
+                "message": "Статус заказа обновлён.",
+                "order_id": order.id,
+                "status": order.status,
+            }
+        )
 
 
 class ServiceCatalogViewSet(viewsets.ModelViewSet):
@@ -671,9 +722,7 @@ class PartViewSet(viewsets.ModelViewSet):
 
 
 class OrderServiceViewSet(viewsets.ModelViewSet):
-    queryset = OrderService.objects.select_related(
-        "order", "service", "mechanic"
-    ).all()
+    queryset = OrderService.objects.select_related("order", "service", "mechanic").all()
     serializer_class = OrderServiceSerializer
 
     def get_permissions(self):
@@ -696,9 +745,11 @@ class OrderServiceViewSet(viewsets.ModelViewSet):
         except ValidationError:
             raise
         except DatabaseError as exc:
-            raise ValidationError({
-                "service": "Не удалось добавить услугу. Обновите карточку заказа и попробуйте снова."
-            }) from exc
+            raise ValidationError(
+                {
+                    "service": "Не удалось добавить услугу. Обновите карточку заказа и попробуйте снова."
+                }
+            ) from exc
 
     def perform_destroy(self, instance):
         if instance.order.status in ("closed", "cancelled"):
@@ -738,7 +789,9 @@ class OrderPartViewSet(viewsets.ModelViewSet):
                 )
                 quantity = serializer.validated_data["quantity"]
                 if order.status in ("closed", "cancelled"):
-                    raise ValidationError("Нельзя списывать запчасти в закрытый или отменённый заказ.")
+                    raise ValidationError(
+                        "Нельзя списывать запчасти в закрытый или отменённый заказ."
+                    )
                 if part.stock_qty < quantity:
                     raise ValidationError(
                         f"Недостаточно запчастей «{part.name}»: на складе {part.stock_qty}, требуется {quantity}."
@@ -747,9 +800,11 @@ class OrderPartViewSet(viewsets.ModelViewSet):
         except ValidationError:
             raise
         except DatabaseError as exc:
-            raise ValidationError({
-                "part": "Не удалось списать запчасть. Остаток мог измениться; обновите карточку заказа."
-            }) from exc
+            raise ValidationError(
+                {
+                    "part": "Не удалось списать запчасть. Остаток мог измениться; обновите карточку заказа."
+                }
+            ) from exc
 
 
 class PaymentViewSet(viewsets.ModelViewSet):
@@ -782,21 +837,28 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 order_id=data["order"].pk,
                 amount=data["amount"],
                 method=data["method"],
-                close_if_fully_paid=bool(self.request.data.get("close_if_fully_paid", False)),
+                close_if_fully_paid=bool(
+                    self.request.data.get("close_if_fully_paid", False)
+                ),
             )
             serializer.instance = payment
         except (ValueError, TypeError, ObjectDoesNotExist) as exc:
             raise ValidationError({"payment": str(exc)}) from exc
         except DatabaseError as exc:
-            raise ValidationError({
-                "payment": "Не удалось провести оплату. Операция полностью отменена."
-            }) from exc
+            raise ValidationError(
+                {"payment": "Не удалось провести оплату. Операция полностью отменена."}
+            ) from exc
 
 
 class ClientBookingView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(summary="Предварительная запись клиента", description="Клиент выбирает свой автомобиль, дату приезда и описывает проблему. Машиноместо резервируется на три дня с учётом общей вместимости автосервиса.", request=BookingSerializer, responses={201: BookingResponseSerializer})
+    @extend_schema(
+        summary="Предварительная запись клиента",
+        description="Клиент выбирает свой автомобиль, дату приезда и описывает проблему. Машиноместо резервируется на три дня с учётом общей вместимости автосервиса.",
+        request=BookingSerializer,
+        responses={201: BookingResponseSerializer},
+    )
     def post(self, request):
         profile = get_user_profile(request.user)
         if not profile or profile.role != "client" or not profile.client_id:
@@ -809,13 +871,36 @@ class ClientBookingView(APIView):
                 settings_row = WorkshopSettings.objects.select_for_update().get(pk=1)
                 start = data["scheduled_start"]
                 from datetime import timedelta
+
                 end = start + timedelta(days=settings_row.default_stay_days)
                 if peak_occupancy(start, end) >= settings_row.max_cars:
-                    raise ValidationError({"booking": f"На выбранный период нет свободных мест. Вместимость: {settings_row.max_cars} автомобилей."})
-                order = Order.objects.create(car=data["car"], manager=None, status="new", booking_source="website", scheduled_start=start, scheduled_end=end, problem_description=data.get("problem_description", ""), created_at=timezone.now())
-            return Response({"message": "Предварительная запись создана. Место зарезервировано на три дня.", "order_id": order.id, "scheduled_end": order.scheduled_end}, status=201)
+                    raise ValidationError(
+                        {
+                            "booking": f"На выбранный период нет свободных мест. Вместимость: {settings_row.max_cars} автомобилей."
+                        }
+                    )
+                order = Order.objects.create(
+                    car=data["car"],
+                    manager=None,
+                    status="new",
+                    booking_source="website",
+                    scheduled_start=start,
+                    scheduled_end=end,
+                    problem_description=data.get("problem_description", ""),
+                    created_at=timezone.now(),
+                )
+            return Response(
+                {
+                    "message": "Предварительная запись создана. Место зарезервировано на три дня.",
+                    "order_id": order.id,
+                    "scheduled_end": order.scheduled_end,
+                },
+                status=201,
+            )
         except DatabaseError as exc:
-            raise ValidationError({"booking": "Не удалось создать запись из-за ограничения базы данных."}) from exc
+            raise ValidationError(
+                {"booking": "Не удалось создать запись из-за ограничения базы данных."}
+            ) from exc
 
 
 class MyOrdersView(APIView):
@@ -829,71 +914,60 @@ class MyOrdersView(APIView):
     def get(self, request):
         profile = get_user_profile(request.user)
 
-        if (
-            not profile
-            or profile.role != "client"
-            or not profile.client_id
-        ):
+        if not profile or profile.role != "client" or not profile.client_id:
             raise ValidationError("Профиль клиента не найден.")
 
-        orders = Order.objects.filter(
-            car__client_id=profile.client_id
-        ).select_related("car").order_by("-created_at")
+        orders = (
+            Order.objects.filter(car__client_id=profile.client_id)
+            .select_related("car")
+            .order_by("-created_at")
+        )
 
         result = []
 
         for order in orders:
-            services = OrderService.objects.filter(
-                order=order
-            ).select_related("service")
-
-            parts = OrderPart.objects.filter(
-                order=order
-            ).select_related("part")
-
-            payments = Payment.objects.filter(
-                order=order,
-                status="paid"
+            services = OrderService.objects.filter(order=order).select_related(
+                "service"
             )
+
+            parts = OrderPart.objects.filter(order=order).select_related("part")
+
+            payments = Payment.objects.filter(order=order, status="paid")
 
             services_total = sum(
                 (item.price_at_order * item.quantity for item in services),
-                Decimal("0.00")
+                Decimal("0.00"),
             )
 
             parts_total = sum(
-                (item.price_at_order * item.quantity for item in parts),
-                Decimal("0.00")
+                (item.price_at_order * item.quantity for item in parts), Decimal("0.00")
             )
 
-            paid_total = sum(
-                (payment.amount for payment in payments),
-                Decimal("0.00")
-            )
+            paid_total = sum((payment.amount for payment in payments), Decimal("0.00"))
 
-            result.append({
-                "id": order.id,
-                "car": (
-                    f"{order.car.brand} {order.car.model}"
-                ),
-                "license_plate": order.car.license_plate,
-                "scheduled_start": order.scheduled_start,
-                "scheduled_end": order.scheduled_end,
-                "status": order.status,
-                "services": [
-                    {
-                        "name": item.service.name,
-                        "quantity": item.quantity,
-                        "price": item.price_at_order,
-                    }
-                    for item in services
-                ],
-                "services_total": services_total,
-                "parts_total": parts_total,
-                "total": services_total + parts_total,
-                "paid_total": paid_total,
-                "debt": services_total + parts_total - paid_total,
-            })
+            result.append(
+                {
+                    "id": order.id,
+                    "car": (f"{order.car.brand} {order.car.model}"),
+                    "license_plate": order.car.license_plate,
+                    "scheduled_start": order.scheduled_start,
+                    "scheduled_end": order.scheduled_end,
+                    "status": order.status,
+                    "services": [
+                        {
+                            "name": item.service.name,
+                            "quantity": item.quantity,
+                            "price": item.price_at_order,
+                        }
+                        for item in services
+                    ],
+                    "services_total": services_total,
+                    "parts_total": parts_total,
+                    "total": services_total + parts_total,
+                    "paid_total": paid_total,
+                    "debt": services_total + parts_total - paid_total,
+                }
+            )
 
         paginator = StandardPagination()
         page = paginator.paginate_queryset(result, request, view=self)

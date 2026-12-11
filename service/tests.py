@@ -1,27 +1,26 @@
-from django.contrib.auth import get_user_model
+import sys
 from datetime import timedelta
 from decimal import Decimal
-import sys
 
-from django.test import TestCase
+from django.contrib.auth import get_user_model
 from django.db.models import Sum
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from .business_transactions import create_order_with_items, register_order_payment
 from frontend.models import UserProfile
 
+from .business_transactions import create_order_with_items, register_order_payment
 from .models import (
-    Client,
     Car,
     CarModel,
+    Client,
     Employee,
-    Service,
-    Part,
     Order,
-    OrderService,
     OrderPart,
+    OrderService,
+    Part,
     Payment,
+    Service,
 )
 
 
@@ -85,7 +84,9 @@ class AutoserviceAPITests(APITestCase):
         client_user = get_user_model().objects.create_user(
             username="car_owner", password="test-password"
         )
-        UserProfile.objects.create(user=client_user, role="client", client=self.client_obj)
+        UserProfile.objects.create(
+            user=client_user, role="client", client=self.client_obj
+        )
         self.client.force_authenticate(user=client_user)
 
         response = self.client.delete(f"/api/cars/{self.car.id}/")
@@ -98,7 +99,9 @@ class AutoserviceAPITests(APITestCase):
         client_user = get_user_model().objects.create_user(
             username="car_owner_orders", password="test-password"
         )
-        UserProfile.objects.create(user=client_user, role="client", client=self.client_obj)
+        UserProfile.objects.create(
+            user=client_user, role="client", client=self.client_obj
+        )
         Order.objects.create(
             car=self.car,
             scheduled_start=self.start,
@@ -116,15 +119,19 @@ class AutoserviceAPITests(APITestCase):
 
     # Проверяем, что новая марка/модель автоматически добавляется в справочник при создании автомобиля.
     def test_car_creation_adds_missing_car_model_to_catalog(self):
-        response = self.client.post("/api/cars/", {
-            "client": self.client_obj.id,
-            "brand": "Mazda",
-            "model": "CX-5",
-            "vin": "JMZKE123456789012",
-            "license_plate": "B222BB777",
-            "year": 2022,
-            "mileage": 12000,
-        }, format="json")
+        response = self.client.post(
+            "/api/cars/",
+            {
+                "client": self.client_obj.id,
+                "brand": "Mazda",
+                "model": "CX-5",
+                "vin": "JMZKE123456789012",
+                "license_plate": "B222BB777",
+                "year": 2022,
+                "mileage": 12000,
+            },
+            format="json",
+        )
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data["brand"], "Mazda")
         self.assertEqual(response.data["model"], "CX-5")
@@ -132,29 +139,31 @@ class AutoserviceAPITests(APITestCase):
 
     # Проверяем повторное использование существующей пары марки и модели без создания дубля.
     def test_car_creation_reuses_existing_car_model(self):
-        response = self.client.post("/api/cars/", {
-            "client": self.client_obj.id,
-            "brand": "Toyota",
-            "model": "Camry",
-            "vin": "JMZKE123456789013",
-            "license_plate": "B333BB777",
-            "year": 2021,
-            "mileage": 15000,
-        }, format="json")
+        response = self.client.post(
+            "/api/cars/",
+            {
+                "client": self.client_obj.id,
+                "brand": "Toyota",
+                "model": "Camry",
+                "vin": "JMZKE123456789013",
+                "license_plate": "B333BB777",
+                "year": 2021,
+                "mileage": 15000,
+            },
+            format="json",
+        )
         self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(CarModel.objects.filter(brand="Toyota", model="Camry").count(), 1)
+        self.assertEqual(
+            CarModel.objects.filter(brand="Toyota", model="Camry").count(), 1
+        )
 
     def create_order(self, start=None, end=None):
         response = self.client.post(
             "/api/orders/",
             {
                 "car": self.car.id,
-                "scheduled_start": (
-                    start or self.start
-                ).isoformat(),
-                "scheduled_end": (
-                    end or self.end
-                ).isoformat(),
+                "scheduled_start": (start or self.start).isoformat(),
+                "scheduled_end": (end or self.end).isoformat(),
             },
             format="json",
         )
@@ -250,9 +259,7 @@ class AutoserviceAPITests(APITestCase):
 
         client_id = response.data["id"]
 
-        response = self.client.get(
-            f"/api/clients/{client_id}/"
-        )
+        response = self.client.get(f"/api/clients/{client_id}/")
         self.assertEqual(response.status_code, 200)
 
         response = self.client.patch(
@@ -266,9 +273,7 @@ class AutoserviceAPITests(APITestCase):
             "Изменённый Клиент",
         )
 
-        response = self.client.delete(
-            f"/api/clients/{client_id}/"
-        )
+        response = self.client.delete(f"/api/clients/{client_id}/")
         self.assertEqual(response.status_code, 204)
 
     # Проверяем, что клиента можно удалить вместе с автомобилем, если заказов нет.
@@ -379,9 +384,7 @@ class AutoserviceAPITests(APITestCase):
 
         self.assertEqual(part_response.status_code, 201)
 
-        response = self.client.get(
-            f"/api/orders/{order_id}/cost/"
-        )
+        response = self.client.get(f"/api/orders/{order_id}/cost/")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
@@ -418,9 +421,7 @@ class AutoserviceAPITests(APITestCase):
 
     # Проверяем фильтрацию автомобилей по владельцу.
     def test_car_filtering_by_client(self):
-        response = self.client.get(
-            f"/api/cars/?client_id={self.client_obj.id}"
-        )
+        response = self.client.get(f"/api/cars/?client_id={self.client_obj.id}")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 1)
@@ -630,7 +631,6 @@ class AutoserviceAPITests(APITestCase):
         self.assertEqual(self.part.stock_qty, 20)
         self.assertEqual(OrderPart.objects.count(), 0)
 
-
     # Проверяем, что при отмене заказа списанные запчасти возвращаются на склад.
     def test_cancel_order_restores_part_stock(self):
         order_response = self.create_order()
@@ -756,7 +756,6 @@ class AutoserviceAPITests(APITestCase):
         order = Order.objects.get(id=order_id)
         self.assertEqual(order.status, "closed")
 
-
     # Аналитические проверки на расширенном контрольном наборе данных.
     # Данные создаются непосредственно тестами, поэтому ожидаемые суммы известны заранее.
     # Аналитические проверки на расширенном контрольном наборе данных.
@@ -774,8 +773,16 @@ class AutoserviceAPITests(APITestCase):
         response = self.client.get(f"/api/order-financial/{order.id}/")
         self.assertEqual(response.status_code, 200)
         actual = {
-            "Количество услуг": int(OrderService.objects.filter(order=order).aggregate(total=Sum('quantity'))['total']),
-            "Количество запчастей": int(OrderPart.objects.filter(order=order).aggregate(total=Sum('quantity'))['total']),
+            "Количество услуг": int(
+                OrderService.objects.filter(order=order).aggregate(
+                    total=Sum("quantity")
+                )["total"]
+            ),
+            "Количество запчастей": int(
+                OrderPart.objects.filter(order=order).aggregate(total=Sum("quantity"))[
+                    "total"
+                ]
+            ),
             "Услуги": Decimal(str(response.data["services_total"])),
             "Запчасти": Decimal(str(response.data["parts_total"])),
             "Итого": Decimal(str(response.data["order_total"])),
@@ -794,9 +801,14 @@ class AutoserviceAPITests(APITestCase):
             "Статус оплаты": "unpaid",
         }
         for field, expected_value in expected.items():
-            self.assertEqual(actual[field], expected_value,
-                             f"Финансовая сводка: {field}; ожидалось {expected_value}, получено {actual[field]}")
-        self._show_analytics_result("1. Финансовая сводка (12 единиц в заказе)", expected, actual)
+            self.assertEqual(
+                actual[field],
+                expected_value,
+                f"Финансовая сводка: {field}; ожидалось {expected_value}, получено {actual[field]}",
+            )
+        self._show_analytics_result(
+            "1. Финансовая сводка (12 единиц в заказе)", expected, actual
+        )
 
     # Проверяем правильность расчёта количества услуг и выручки по категории на контрольном наборе заказов.
     def test_analytics_category_revenue_returns_known_result(self):
@@ -814,11 +826,17 @@ class AutoserviceAPITests(APITestCase):
         response = self.client.get("/api/analytics/overview/")
         self.assertEqual(response.status_code, 200)
         category = next(
-            row for row in response.data["categories"]
+            row
+            for row in response.data["categories"]
             if row["category"] == self.service.category
         )
         actual = {
-            "Количество заказов с услугой": OrderService.objects.filter(service=self.service).values("order_id").distinct().count(),
+            "Количество заказов с услугой": OrderService.objects.filter(
+                service=self.service
+            )
+            .values("order_id")
+            .distinct()
+            .count(),
             "Позиции услуг": category["positions_count"],
             "Количество услуг": category["total_units"],
             "Выручка": Decimal(str(category["category_revenue"])),
@@ -830,9 +848,14 @@ class AutoserviceAPITests(APITestCase):
             "Выручка": Decimal("117000.00"),
         }
         for field, expected_value in expected.items():
-            self.assertEqual(actual[field], expected_value,
-                             f"Выручка категории: {field}; ожидалось {expected_value}, получено {actual[field]}")
-        self._show_analytics_result("2. Выручка категории (12 заказов)", expected, actual)
+            self.assertEqual(
+                actual[field],
+                expected_value,
+                f"Выручка категории: {field}; ожидалось {expected_value}, получено {actual[field]}",
+            )
+        self._show_analytics_result(
+            "2. Выручка категории (12 заказов)", expected, actual
+        )
 
     # Проверяем ранжирование заказов по стоимости и правильность присвоения мест.
     def test_analytics_order_ranking_returns_known_result(self):
@@ -858,17 +881,27 @@ class AutoserviceAPITests(APITestCase):
             actual_rows.append((Decimal(str(row["order_total"])), row["cost_rank"]))
             expected_rows.append((Decimal(str(1500 * quantity)), 11 - quantity))
 
-        self.assertEqual(actual_rows, expected_rows,
-                         f"Ранжирование 10 заказов: ожидалось {expected_rows}, получено {actual_rows}")
-        expected = {f"Заказ с {quantity} услугами": expected_rows[index]
-                    for index, quantity in enumerate(range(10, 0, -1))}
-        actual = {f"Заказ с {quantity} услугами": actual_rows[index]
-                  for index, quantity in enumerate(range(10, 0, -1))}
+        self.assertEqual(
+            actual_rows,
+            expected_rows,
+            f"Ранжирование 10 заказов: ожидалось {expected_rows}, получено {actual_rows}",
+        )
+        expected = {
+            f"Заказ с {quantity} услугами": expected_rows[index]
+            for index, quantity in enumerate(range(10, 0, -1))
+        }
+        actual = {
+            f"Заказ с {quantity} услугами": actual_rows[index]
+            for index, quantity in enumerate(range(10, 0, -1))
+        }
         self._show_analytics_result("3. Ранжирование 10 заказов", expected, actual)
 
     def _show_analytics_result(self, title, expected, actual):
         """Печатает сравнение контрольных и фактических значений в терминал."""
-        lines = [f"\n[АНАЛИТИКА] {title}", "Показатель | Ожидалось | Получено | Результат"]
+        lines = [
+            f"\n[АНАЛИТИКА] {title}",
+            "Показатель | Ожидалось | Получено | Результат",
+        ]
         for field, expected_value in expected.items():
             actual_value = actual[field]
             lines.append(

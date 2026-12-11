@@ -1,16 +1,16 @@
 from django.db import connection
-
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers
-from rest_framework.views import APIView
-from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
-from drf_spectacular.utils import extend_schema, inline_serializer, OpenApiParameter
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from .permissions import IsEmployeeOrAdmin
 
 
 def dynamic_row_field():
     return serializers.DictField(child=serializers.JSONField())
+
 
 OrderFinancialResponseSerializer = inline_serializer(
     name="OrderFinancialResponse",
@@ -23,11 +23,21 @@ OrderFinancialResponseSerializer = inline_serializer(
         "model": serializers.CharField(required=False, allow_null=True),
         "license_plate": serializers.CharField(required=False, allow_null=True),
         "order_status": serializers.CharField(required=False, allow_null=True),
-        "order_total": serializers.DecimalField(max_digits=12, decimal_places=2, required=False),
-        "services_total": serializers.DecimalField(max_digits=12, decimal_places=2, required=False),
-        "parts_total": serializers.DecimalField(max_digits=12, decimal_places=2, required=False),
-        "paid_total": serializers.DecimalField(max_digits=12, decimal_places=2, required=False),
-        "balance_due": serializers.DecimalField(max_digits=12, decimal_places=2, required=False),
+        "order_total": serializers.DecimalField(
+            max_digits=12, decimal_places=2, required=False
+        ),
+        "services_total": serializers.DecimalField(
+            max_digits=12, decimal_places=2, required=False
+        ),
+        "parts_total": serializers.DecimalField(
+            max_digits=12, decimal_places=2, required=False
+        ),
+        "paid_total": serializers.DecimalField(
+            max_digits=12, decimal_places=2, required=False
+        ),
+        "balance_due": serializers.DecimalField(
+            max_digits=12, decimal_places=2, required=False
+        ),
         "payment_status": serializers.CharField(required=False, allow_null=True),
     },
 )
@@ -71,15 +81,22 @@ RefreshAnalyticsResponseSerializer = inline_serializer(
     fields={"message": serializers.CharField()},
 )
 
+
 class OrderHistoryView(APIView):
     @extend_schema(
         summary="История заказов",
         description="История заказов с поиском, фильтрацией по статусу и пагинацией.",
         parameters=[
             OpenApiParameter(name="status", type=str, description="Статус заказа"),
-            OpenApiParameter(name="search", type=str, description="Поиск по клиенту или автомобилю"),
+            OpenApiParameter(
+                name="search", type=str, description="Поиск по клиенту или автомобилю"
+            ),
             OpenApiParameter(name="page", type=int, description="Номер страницы"),
-            OpenApiParameter(name="page_size", type=int, description="Количество записей на странице (до 100)"),
+            OpenApiParameter(
+                name="page_size",
+                type=int,
+                description="Количество записей на странице (до 100)",
+            ),
         ],
         responses={200: OrderHistoryResponseSerializer},
     )
@@ -158,17 +175,16 @@ class OrderHistoryView(APIView):
             )
 
             columns = [column[0] for column in cursor.description]
-            results = [
-                dict(zip(columns, row))
-                for row in cursor.fetchall()
-            ]
+            results = [dict(zip(columns, row)) for row in cursor.fetchall()]
 
-        return Response({
-            "count": total,
-            "page": page,
-            "page_size": page_size,
-            "results": results,
-        })
+        return Response(
+            {
+                "count": total,
+                "page": page,
+                "page_size": page_size,
+                "results": results,
+            }
+        )
 
 
 class OrderFinancialView(APIView):
@@ -215,7 +231,6 @@ class AnalyticsOverviewView(APIView):
     )
     def get(self, request):
         with connection.cursor() as cursor:
-
             cursor.execute("""
                 SELECT
                     c.id AS client_id,
@@ -235,10 +250,7 @@ class AnalyticsOverviewView(APIView):
                 ORDER BY total_spent DESC, c.id
             """)
             columns = [column[0] for column in cursor.description]
-            clients = [
-                dict(zip(columns, row))
-                for row in cursor.fetchall()
-            ]
+            clients = [dict(zip(columns, row)) for row in cursor.fetchall()]
 
             cursor.execute("""
                 SELECT
@@ -256,10 +268,7 @@ class AnalyticsOverviewView(APIView):
                 ORDER BY category_revenue DESC
             """)
             columns = [column[0] for column in cursor.description]
-            categories = [
-                dict(zip(columns, row))
-                for row in cursor.fetchall()
-            ]
+            categories = [dict(zip(columns, row)) for row in cursor.fetchall()]
 
             cursor.execute("""
                 SELECT
@@ -289,10 +298,7 @@ class AnalyticsOverviewView(APIView):
                 ORDER BY cost_rank, ofs.order_id
             """)
             columns = [column[0] for column in cursor.description]
-            orders = [
-                dict(zip(columns, row))
-                for row in cursor.fetchall()
-            ]
+            orders = [dict(zip(columns, row)) for row in cursor.fetchall()]
             cursor.execute("""
                 WITH daily_orders AS (
                     SELECT
@@ -356,10 +362,7 @@ class AnalyticsOverviewView(APIView):
                 ORDER BY report_date
             """)
             columns = [column[0] for column in cursor.description]
-            daily = [
-                dict(zip(columns, row))
-                for row in cursor.fetchall()
-            ]
+            daily = [dict(zip(columns, row)) for row in cursor.fetchall()]
 
             # 5. ABC-сегментация клиентов
             cursor.execute("""
@@ -411,25 +414,26 @@ class AnalyticsOverviewView(APIView):
                 ORDER BY spend_rank, client_id
             """)
             columns = [column[0] for column in cursor.description]
-            abc_clients = [
-                dict(zip(columns, row))
-                for row in cursor.fetchall()
-            ]
+            abc_clients = [dict(zip(columns, row)) for row in cursor.fetchall()]
 
-        return Response({
-            "clients": clients,
-            "categories": categories,
-            "orders": orders,
-            "daily": daily,
-            "abc_clients": abc_clients,
-        })
+        return Response(
+            {
+                "clients": clients,
+                "categories": categories,
+                "orders": orders,
+                "daily": daily,
+                "abc_clients": abc_clients,
+            }
+        )
 
 
 class MechanicPerformanceView(APIView):
     @extend_schema(
         summary="Эффективность механиков",
         description="Данные материализованного представления по выполненным работам и выручке.",
-        responses={200: serializers.ListSerializer(child=MechanicPerformanceRowSerializer)},
+        responses={
+            200: serializers.ListSerializer(child=MechanicPerformanceRowSerializer)
+        },
     )
     def get(self, request):
         with connection.cursor() as cursor:
@@ -446,10 +450,7 @@ class MechanicPerformanceView(APIView):
             """)
 
             columns = [column[0] for column in cursor.description]
-            results = [
-                dict(zip(columns, row))
-                for row in cursor.fetchall()
-            ]
+            results = [dict(zip(columns, row)) for row in cursor.fetchall()]
 
         return Response(results)
 
@@ -472,13 +473,9 @@ class RefreshAnalyticsView(APIView):
     def post(self, request):
         try:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    "SELECT public.fn_refresh_analytics_views()"
-                )
+                cursor.execute("SELECT public.fn_refresh_analytics_views()")
 
-            return Response({
-                "message": "Аналитика успешно обновлена."
-            })
+            return Response({"message": "Аналитика успешно обновлена."})
 
         except Exception:
             return Response(

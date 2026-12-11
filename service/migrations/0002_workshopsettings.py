@@ -4,21 +4,20 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('service', '0001_initial'),
+        ("service", "0001_initial"),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='WorkshopSettings',
+            name="WorkshopSettings",
             fields=[
-                ('id', models.SmallIntegerField(primary_key=True, serialize=False)),
-                ('max_cars', models.IntegerField(default=10)),
+                ("id", models.SmallIntegerField(primary_key=True, serialize=False)),
+                ("max_cars", models.IntegerField(default=10)),
             ],
             options={
-                'db_table': 'workshop_settings',
-                'managed': False,
+                "db_table": "workshop_settings",
+                "managed": False,
             },
         ),
     ]

@@ -1,6 +1,6 @@
-
-from django.urls import path
 from django.contrib.auth.views import LoginView, LogoutView
+from django.urls import path
+
 from . import views
 
 urlpatterns = [
@@ -9,7 +9,11 @@ urlpatterns = [
     path("analytics/", views.analytics, name="analytics"),
     path("clients/", views.clients, name="clients"),
     path("cars/", views.cars, name="cars"),
-    path("login/", LoginView.as_view(template_name="frontend/login.html"), name="login",),
+    path(
+        "login/",
+        LoginView.as_view(template_name="frontend/login.html"),
+        name="login",
+    ),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("services/", views.services, name="services"),
     path("parts/", views.parts, name="parts"),

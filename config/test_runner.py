@@ -1,6 +1,3 @@
-
-from pathlib import Path
-
 from django.conf import settings
 from django.db import connections
 from django.test.runner import DiscoverRunner

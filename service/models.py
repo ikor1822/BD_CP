@@ -32,8 +32,12 @@ class CarModel(models.Model):
 
 class Car(models.Model):
     id = models.BigAutoField(primary_key=True)
-    client = models.ForeignKey(Client, on_delete=models.DO_NOTHING, db_column="client_id", related_name="cars")
-    car_model = models.ForeignKey(CarModel, on_delete=models.DO_NOTHING, db_column="model_id", related_name="cars")
+    client = models.ForeignKey(
+        Client, on_delete=models.DO_NOTHING, db_column="client_id", related_name="cars"
+    )
+    car_model = models.ForeignKey(
+        CarModel, on_delete=models.DO_NOTHING, db_column="model_id", related_name="cars"
+    )
     vin = models.CharField(max_length=17, unique=True)
     license_plate = models.CharField(max_length=15, unique=True)
     year = models.SmallIntegerField()
@@ -149,9 +153,7 @@ class Order(models.Model):
 
 class OrderService(models.Model):
     id = models.BigAutoField(primary_key=True)
-    order = models.ForeignKey(
-        Order, on_delete=models.DO_NOTHING, db_column="order_id"
-    )
+    order = models.ForeignKey(Order, on_delete=models.DO_NOTHING, db_column="order_id")
     service = models.ForeignKey(
         Service, on_delete=models.DO_NOTHING, db_column="service_id"
     )
@@ -172,12 +174,8 @@ class OrderService(models.Model):
 
 class OrderPart(models.Model):
     id = models.BigAutoField(primary_key=True)
-    order = models.ForeignKey(
-        Order, on_delete=models.DO_NOTHING, db_column="order_id"
-    )
-    part = models.ForeignKey(
-        Part, on_delete=models.DO_NOTHING, db_column="part_id"
-    )
+    order = models.ForeignKey(Order, on_delete=models.DO_NOTHING, db_column="order_id")
+    part = models.ForeignKey(Part, on_delete=models.DO_NOTHING, db_column="part_id")
     quantity = models.IntegerField()
     price_at_order = models.DecimalField(max_digits=10, decimal_places=2)
 
@@ -188,9 +186,7 @@ class OrderPart(models.Model):
 
 class Payment(models.Model):
     id = models.BigAutoField(primary_key=True)
-    order = models.ForeignKey(
-        Order, on_delete=models.DO_NOTHING, db_column="order_id"
-    )
+    order = models.ForeignKey(Order, on_delete=models.DO_NOTHING, db_column="order_id")
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     method = models.CharField(max_length=20)
     status = models.CharField(max_length=20)

@@ -1,11 +1,10 @@
-
 from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.shortcuts import render, redirect
+from django.shortcuts import redirect, render
 from django.utils import timezone
 
 from service.models import Client
@@ -127,16 +126,12 @@ def register(request):
                     )
 
                 messages.success(
-                    request,
-                    "Регистрация прошла успешно. Теперь войдите в систему."
+                    request, "Регистрация прошла успешно. Теперь войдите в систему."
                 )
                 return redirect("login")
 
             except Exception:
-                form.add_error(
-                    None,
-                    "Не удалось создать аккаунт. Попробуйте ещё раз."
-                )
+                form.add_error(None, "Не удалось создать аккаунт. Попробуйте ещё раз.")
     else:
         form = RegistrationForm()
 

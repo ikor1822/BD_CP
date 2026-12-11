@@ -5,8 +5,9 @@ from django.contrib import admin
 from django.db import transaction
 from django.utils import timezone
 
-from .models import UserProfile
 from service.models import Employee
+
+from .models import UserProfile
 
 
 class UserProfileAdminForm(forms.ModelForm):
@@ -86,8 +87,10 @@ class UserProfileAdmin(admin.ModelAdmin):
                 employee = Employee.objects.create(
                     full_name=form.cleaned_data["employee_full_name"],
                     role="manager",
-                    hourly_rate=form.cleaned_data.get("employee_hourly_rate") or Decimal("1000.00"),
-                    hired_at=form.cleaned_data.get("employee_hired_at") or timezone.localdate(),
+                    hourly_rate=form.cleaned_data.get("employee_hourly_rate")
+                    or Decimal("1000.00"),
+                    hired_at=form.cleaned_data.get("employee_hired_at")
+                    or timezone.localdate(),
                     is_active=form.cleaned_data.get("employee_is_active", True),
                 )
             else:

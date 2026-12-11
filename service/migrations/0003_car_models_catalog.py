@@ -1,5 +1,5 @@
-from django.db import migrations, models
 import django.db.models.deletion
+from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
@@ -15,13 +15,23 @@ class Migration(migrations.Migration):
                         ("brand", models.CharField(max_length=100)),
                         ("model", models.CharField(max_length=100)),
                     ],
-                    options={"db_table": "car_models", "managed": False, "ordering": ["brand", "model"]},
+                    options={
+                        "db_table": "car_models",
+                        "managed": False,
+                        "ordering": ["brand", "model"],
+                    },
                 ),
                 migrations.RemoveField(model_name="car", name="brand"),
                 migrations.RemoveField(model_name="car", name="model"),
                 migrations.AddField(
-                    model_name="car", name="car_model",
-                    field=models.ForeignKey(db_column="model_id", on_delete=django.db.models.deletion.DO_NOTHING, related_name="cars", to="service.carmodel"),
+                    model_name="car",
+                    name="car_model",
+                    field=models.ForeignKey(
+                        db_column="model_id",
+                        on_delete=django.db.models.deletion.DO_NOTHING,
+                        related_name="cars",
+                        to="service.carmodel",
+                    ),
                 ),
             ],
         )
