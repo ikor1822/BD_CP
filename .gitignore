@@ -8,7 +8,6 @@ db.sqlite3
 staticfiles/
 
 .env
-.env.*
 
 .idea/
 .vscode/
