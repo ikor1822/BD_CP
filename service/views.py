@@ -115,10 +115,6 @@ def peak_occupancy(start, end, exclude_order_id=None):
     events = []
     current_tz = timezone.get_current_timezone()
     for item_start, item_end in qs.values_list("scheduled_start", "scheduled_end"):
-        # В SQL-схеме временные поля объявлены как TIMESTAMP WITHOUT TIME ZONE.
-        # Поэтому PostgreSQL может вернуть naive datetime, тогда как DRF
-        # разбирает дату из запроса в aware datetime (USE_TZ=True).
-        # Приводим значения из БД к текущему часовому поясу перед сравнением.
         if timezone.is_naive(item_start):
             item_start = timezone.make_aware(item_start, current_tz)
         if timezone.is_naive(item_end):
@@ -129,7 +125,6 @@ def peak_occupancy(start, end, exclude_order_id=None):
         if left < right:
             events.append((left, 1))
             events.append((right, -1))
-    # При совпадении времени сначала освобождаем место, затем занимаем его.
     events.sort(key=lambda event: (event[0], event[1]))
     current = maximum = 0
     for _, delta in events:
@@ -194,10 +189,7 @@ class ClientViewSet(viewsets.ModelViewSet):
                     status=409,
                 )
 
-            # Сохраняем учётную запись Django, отвязывая профиль от клиента.
             UserProfile.objects.filter(client_id=client.pk).update(client=None)
-
-            # Сначала удаляем автомобили, затем клиента: FK cars.client_id имеет RESTRICT.
             if cars:
                 Car.objects.filter(id__in=cars).delete()
             client.delete()
@@ -216,8 +208,6 @@ class CarViewSet(viewsets.ModelViewSet):
     ordering = ["id"]
 
     def get_permissions(self):
-        # Клиент может создавать, редактировать и удалять только собственные автомобили.
-        # Доступ к конкретному объекту дополнительно ограничивается get_queryset().
         if self.request.method in ("POST", "PATCH", "DELETE"):
             return [IsAuthenticated()]
 
@@ -245,7 +235,6 @@ class CarViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         car = self.get_object()
-        # Любой заказ, включая отменённый, сохраняет ссылку на автомобиль.
         if Order.objects.filter(car_id=car.pk).exists():
             return Response(
                 {"detail": "Нельзя удалить автомобиль: с ним связаны заказы."},
@@ -592,7 +581,6 @@ class OrderViewSet(viewsets.ModelViewSet):
                 raise ValidationError("Отклонить можно только новую заявку.")
             order.status = "cancelled"
             order.save(update_fields=["status"])
-            # Триггер БД создаёт запись истории при смене статуса.
             from django.db import connection
 
             with connection.cursor() as cursor:
