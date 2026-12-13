@@ -1,8 +1,8 @@
--- Шаг 1. Отключаем триггеры бизнес-проверок на время генерации
+-- 1. Отключаем триггеры бизнес-проверок на время генерации
 ALTER TABLE orders DISABLE TRIGGER trg_check_bay_availability;
 ALTER TABLE payments DISABLE TRIGGER trg_check_payment_total;
 
--- Шаг 2. Генерация синтетических данных
+-- 2. Генерация синтетических данных
 BEGIN;
 
 DROP TABLE IF EXISTS tmp_clients;
@@ -129,17 +129,18 @@ JOIN tmp_orders to_ord ON to_ord.rn = src.o_rn;
 
 COMMIT;
 
--- Шаг 3. Возвращаем триггеры
+-- 3. Возвращаем триггеры
 ALTER TABLE orders ENABLE TRIGGER trg_check_bay_availability;
 ALTER TABLE payments ENABLE TRIGGER trg_check_payment_total;
 
--- Шаг 4. Отдельно (в автокоммите) обновляем статистику
-VACUUM ANALYZE clients;
+-- 4. Отдельно (в автокоммите) обновляем статистику
+/*VACUUM ANALYZE clients;
 VACUUM ANALYZE cars;
 VACUUM ANALYZE orders;
 VACUUM ANALYZE payments;
+*/
 
--- Шаг 5. Контроль состояния триггеров и объёма данных
+-- 5. Контроль состояния триггеров и объёма данных
 SELECT tgrelid::regclass AS tbl, tgname, tgenabled
 FROM pg_trigger
 WHERE tgrelid IN ('orders'::regclass, 'payments'::regclass)
