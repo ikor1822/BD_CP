@@ -36,7 +36,6 @@ JOIN pg_stat_activity blocking
   ON blocking.pid = ANY(pg_blocking_pids(blocked.pid));
 
 
--- ----------------------------------------------------------------------------
 -- 4. Фиксация первой транзакции
 -- a
 COMMIT;
@@ -86,5 +85,5 @@ ROLLBACK;
 BEGIN;
 DELETE FROM payments WHERE order_id = 360551;
 DELETE FROM order_services WHERE order_id = 360551;
-DELETE FROM orders WHERE id = 360551;
+DELETE FROM orders WHERE id = 360551	;
 COMMIT;
