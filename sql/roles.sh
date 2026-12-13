@@ -2,8 +2,6 @@
 #!/bin/bash
 set -e
 
-echo "Creating application role..."
-
 psql -v ON_ERROR_STOP=1 \
     --username "$POSTGRES_USER" \
     --dbname "$POSTGRES_DB" \
@@ -23,8 +21,19 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 ON ALL TABLES IN SCHEMA public
 TO :"app_user";
 
+-- Справочник моделей автомобилей используется CarSerializer.get_or_create().
+-- Явно фиксируем права, чтобы создание новой марки/модели работало и после
+-- полного пересоздания БД.
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLE public.car_models
+TO :"app_user";
+
 GRANT USAGE, SELECT, UPDATE
 ON ALL SEQUENCES IN SCHEMA public
+TO :"app_user";
+
+GRANT USAGE, SELECT
+ON SEQUENCE public.car_models_id_seq
 TO :"app_user";
 
 ALTER DEFAULT PRIVILEGES
@@ -38,5 +47,3 @@ IN SCHEMA public
 GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO :"app_user";
 
 EOSQL
-
-echo "Application role created."
