@@ -7,7 +7,7 @@ function analyticsPage(key, items) {
  }, 5);
 }
 function renderAnalyticsTable(key, items) {
- const renderers = {clients: renderClients, categories: renderCategories, orders: renderOrders, daily: renderDaily, abc: renderABC, mechanics: renderMechanics};
+ const renderers = {clients: renderClients, categories: renderCategories, orders: renderOrders, daily: renderDaily, monthly: renderMonthlyRevenue, abc: renderABC, mechanics: renderMechanics, unused_parts: renderUnusedParts, orders_with_debt: renderOrdersWithDebt, parts_above_average: renderPartsAboveAverage};
  renderers[key](items);
 }
 
@@ -27,7 +27,11 @@ async function loadAnalytics() {
         renderCategories(data.categories);
         renderOrders(data.orders);
         renderDaily(data.daily);
+        renderMonthlyRevenue(data.monthly_revenue);
         renderABC(data.abc_clients);
+        renderUnusedParts(data.unused_parts || []);
+        renderOrdersWithDebt(data.orders_with_debt || []);
+        renderPartsAboveAverage(data.parts_above_average || []);
 
         message.textContent = "Аналитические данные успешно загружены.";
     } catch (error) {
@@ -140,6 +144,23 @@ function renderDaily(daily, alreadyPaged = false) {
     `).join("");
 }
 
+function renderMonthlyRevenue(items, alreadyPaged = false) {
+    if (!alreadyPaged) items = analyticsPage("monthly", items || []);
+    const body = document.getElementById("monthly-revenue-analytics");
+    if (!items || !items.length) {
+        body.innerHTML = '<tr><td colspan="4">Нет данных</td></tr>';
+        return;
+    }
+    body.innerHTML = items.map(item => `
+        <tr>
+            <td>${new Date(`${item.revenue_month}T00:00:00`).toLocaleDateString("ru-RU", {month: "long", year: "numeric"})}</td>
+            <td>${item.payments_count}</td>
+            <td>${item.orders_count}</td>
+            <td>${formatMoney(item.monthly_revenue)}</td>
+        </tr>
+    `).join("");
+}
+
 function renderABC(clients, alreadyPaged = false) {
     if (!alreadyPaged) clients = analyticsPage("abc", clients);
     const body = document.getElementById("abc-analytics");
@@ -171,6 +192,28 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 let mechanicsAnalyticsData = [];
+
+
+function renderUnusedParts(items, alreadyPaged = false) {
+    if (!alreadyPaged) items = analyticsPage("unused_parts", items);
+    const body = document.getElementById("unused-parts-analytics");
+    if (!items.length) { body.innerHTML = '<tr><td colspan="5">Нет данных</td></tr>'; return; }
+    body.innerHTML = items.map(item => `<tr><td>${item.sku}</td><td>${item.name}</td><td>${item.manufacturer}</td><td>${item.stock_qty}</td><td>${formatMoney(item.sale_price)}</td></tr>`).join("");
+}
+
+function renderOrdersWithDebt(items, alreadyPaged = false) {
+    if (!alreadyPaged) items = analyticsPage("orders_with_debt", items);
+    const body = document.getElementById("orders-with-debt-analytics");
+    if (!items.length) { body.innerHTML = '<tr><td colspan="5">Нет данных</td></tr>'; return; }
+    body.innerHTML = items.map(item => `<tr><td>№ ${item.order_id}</td><td>${item.order_status}</td><td>${formatMoney(item.order_total)}</td><td>${formatMoney(item.paid_total)}</td><td>${formatMoney(item.balance_due)}</td></tr>`).join("");
+}
+
+function renderPartsAboveAverage(items, alreadyPaged = false) {
+    if (!alreadyPaged) items = analyticsPage("parts_above_average", items);
+    const body = document.getElementById("parts-above-average-analytics");
+    if (!items.length) { body.innerHTML = '<tr><td colspan="5">Нет данных</td></tr>'; return; }
+    body.innerHTML = items.map(item => `<tr><td>${item.sku}</td><td>${item.name}</td><td>${item.manufacturer}</td><td>${formatMoney(item.sale_price)}</td><td>${item.stock_qty}</td></tr>`).join("");
+}
 
 function renderMechanics(items, alreadyPaged = false) {
     if (!alreadyPaged) items = analyticsPage("mechanics", items);

@@ -87,6 +87,25 @@
 </div>
 <div id="daily-analytics-pagination" class="table-pagination"></div>
 
+<h3 class="mt-4">Выручка по месяцам</h3>
+<p>Фактически полученные платежи, сгруппированные по месяцу поступления.</p>
+<div class="table-container">
+    <table class="orders-table">
+        <thead>
+            <tr>
+                <th>Месяц</th>
+                <th>Количество платежей</th>
+                <th>Количество заказов</th>
+                <th>Выручка</th>
+            </tr>
+        </thead>
+        <tbody id="monthly-revenue-analytics">
+            <tr><td colspan="4">Загрузка...</td></tr>
+        </tbody>
+    </table>
+</div>
+<div id="monthly-revenue-analytics-pagination" class="table-pagination"></div>
+
 <h3 class="mt-4">ABC-сегментация клиентов</h3>
 <div class="table-container">
     <table class="orders-table">
@@ -107,6 +126,21 @@
     </table>
 </div>
 <div id="abc-analytics-pagination" class="table-pagination"></div>
+
+<h3 class="mt-4">Запчасти, не использовавшиеся в заказах</h3>
+<div class="table-container"><table class="orders-table"><thead><tr><th>Артикул</th><th>Запчасть</th><th>Производитель</th><th>Остаток</th><th>Цена</th></tr></thead>
+<tbody id="unused-parts-analytics"><tr><td colspan="5">Загрузка...</td></tr></tbody></table></div>
+<div id="unused-parts-analytics-pagination" class="table-pagination"></div>
+
+<h3 class="mt-4">Заказы с задолженностью и частичной оплатой</h3>
+<div class="table-container"><table class="orders-table"><thead><tr><th>Заказ</th><th>Статус</th><th>Стоимость</th><th>Оплачено</th><th>Долг</th></tr></thead>
+<tbody id="orders-with-debt-analytics"><tr><td colspan="5">Загрузка...</td></tr></tbody></table></div>
+<div id="orders-with-debt-analytics-pagination" class="table-pagination"></div>
+
+<h3 class="mt-4">Запчасти дороже средней цены производителя</h3>
+<div class="table-container"><table class="orders-table"><thead><tr><th>Артикул</th><th>Запчасть</th><th>Производитель</th><th>Цена</th><th>Остаток</th></tr></thead>
+<tbody id="parts-above-average-analytics"><tr><td colspan="5">Загрузка...</td></tr></tbody></table></div>
+<div id="parts-above-average-analytics-pagination" class="table-pagination"></div>
 
 <h3 class="mt-4">Эффективность механиков</h3>
 

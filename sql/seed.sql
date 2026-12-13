@@ -173,6 +173,22 @@ SELECT o.id,
 FROM orders o
 WHERE o.status = 'closed';
 
+INSERT INTO payments(order_id, amount, method, status, paid_at)
+SELECT
+    o.id,
+    ROUND((GREATEST(
+        COALESCE((SELECT SUM(os.quantity * os.price_at_order)
+                 FROM order_services os WHERE os.order_id = o.id), 0)
+        + COALESCE((SELECT SUM(op.quantity * op.price_at_order)
+                   FROM order_parts op WHERE op.order_id = o.id), 0),
+        100.00
+    ) * 0.50)::NUMERIC, 2),
+    CASE o.id % 3 WHEN 0 THEN 'cash' WHEN 1 THEN 'card' ELSE 'transfer' END,
+    'paid', CURRENT_TIMESTAMP
+FROM orders o
+WHERE o.status NOT IN ('closed', 'cancelled')
+  AND o.id % 2 = 0;
+
 COMMIT;
 
 SELECT 'clients' table_name,COUNT(*) rows_count FROM clients
