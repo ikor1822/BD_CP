@@ -6,23 +6,23 @@ VALUES (1, 'in_progress', 'staff', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + interv
 RETURNING id AS test_order_id;
 
 INSERT INTO order_services (order_id, service_id, quantity, price_at_order)
-VALUES (360551, 1, 1, 2000.00);
+VALUES (360553, 1, 1, 2000.00);
 
 COMMIT;
 
 SELECT order_id, order_status, order_total, paid_total, balance_due, payment_status
 FROM v_order_financial_summary
-WHERE order_id = 360551;
+WHERE order_id = 360553;
 
 
 -- 1. Конкурентный прогон в двух независимых сессиях
 -- a
 BEGIN;
-CALL proc_register_payment(360551, 1500.00, 'card', FALSE);
+CALL proc_register_payment(360553, 1500.00, 'card', FALSE);
 -- 2. Попытка конкурентной оплаты того же заказа
 -- b
 BEGIN;
-CALL proc_register_payment(360551, 1000.00, 'cash', FALSE);
+CALL proc_register_payment(360553, 1000.00, 'cash', FALSE);
 -- 3. Проверка блокировки в реальном времени
 -- c
 SELECT
@@ -46,44 +46,44 @@ ROLLBACK;
 -- 1. Итоговый баланс заказа
 SELECT order_id, order_status, order_total, paid_total, balance_due, payment_status
 FROM v_order_financial_summary
-WHERE order_id = 360551;
+WHERE order_id = 360553;
 
 -- 2. Список платежей по заказу
 SELECT id, order_id, amount, method, status, paid_at
 FROM payments
-WHERE order_id = 360551
+WHERE order_id = 360553
 ORDER BY id;
 
 -- 3. Журнал аудита
 SELECT id, table_name, record_id, operation, changed_at, actor, new_data
 FROM audit_log
 WHERE table_name = 'payments'
-  AND (new_data->>'order_id')::bigint = 360551
+  AND (new_data->>'order_id')::bigint = 360553
 ORDER BY id;
 
 -- 1. Успешная доплата оставшихся 500.00 и закрытие заказа:
 BEGIN;
-CALL proc_register_payment(360551, 500.00, 'card', TRUE);
+CALL proc_register_payment(360553, 500.00, 'card', TRUE);
 COMMIT;
 
 SELECT order_id, order_status, order_total, paid_total, balance_due, payment_status
 FROM v_order_financial_summary
-WHERE order_id = 360551;
+WHERE order_id = 360553;
 
 SELECT id, order_id, old_status, new_status, changed_at, comment
 FROM order_status_history
-WHERE order_id = 360551
+WHERE order_id = 360553
 ORDER BY id;
 
 -- 2. Некорректная операция (переплата 100.00 по уже оплаченному заказу):
 BEGIN;
-CALL proc_register_payment(360551, 100.00, 'cash', FALSE);
+CALL proc_register_payment(360553, 100.00, 'cash', FALSE);
 
 ROLLBACK;
 
 -- Очистка контрольного заказа после снятия логов
 BEGIN;
-DELETE FROM payments WHERE order_id = 360551;
-DELETE FROM order_services WHERE order_id = 360551;
-DELETE FROM orders WHERE id = 360551	;
+DELETE FROM payments WHERE order_id = 360553;
+DELETE FROM order_services WHERE order_id = 360553;
+DELETE FROM orders WHERE id = 360553;
 COMMIT;
