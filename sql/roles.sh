@@ -27,6 +27,15 @@ GRANT USAGE, SELECT, UPDATE
 ON ALL SEQUENCES IN SCHEMA public
 TO :"app_user";
 
+-- Явные права на справочник марок и моделей автомобилей.
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLE public.car_models
+TO :"app_user";
+
+GRANT USAGE, SELECT
+ON SEQUENCE public.car_models_id_seq
+TO :"app_user";
+
 ALTER DEFAULT PRIVILEGES
 FOR ROLE :"admin_user"
 IN SCHEMA public

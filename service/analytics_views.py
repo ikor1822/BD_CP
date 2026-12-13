@@ -73,6 +73,10 @@ AnalyticsOverviewResponseSerializer = inline_serializer(
         "orders": serializers.ListField(child=dynamic_row_field()),
         "daily": serializers.ListField(child=dynamic_row_field()),
         "abc_clients": serializers.ListField(child=dynamic_row_field()),
+        "monthly_revenue": serializers.ListField(child=dynamic_row_field()),
+        "unused_parts": serializers.ListField(child=dynamic_row_field()),
+        "orders_with_debt": serializers.ListField(child=dynamic_row_field()),
+        "parts_above_average": serializers.ListField(child=dynamic_row_field()),
     },
 )
 
@@ -226,205 +230,33 @@ class OrderFinancialView(APIView):
 class AnalyticsOverviewView(APIView):
     @extend_schema(
         summary="Сводная аналитика",
-        description="Отчёты по клиентам, категориям услуг, заказам, дневной выручке и ABC-сегментации.",
+        description=(
+            "Возвращает готовые аналитические отчёты из представлений PostgreSQL. "
+            "Расчёты выполняются на стороне БД."
+        ),
         responses={200: AnalyticsOverviewResponseSerializer},
     )
     def get(self, request):
+        reports = {
+            "clients": ("v_analytics_clients", "total_spent DESC, client_id"),
+            "categories": ("v_analytics_service_categories", "category_revenue DESC"),
+            "orders": ("v_analytics_order_ranking", "cost_rank, order_id"),
+            "daily": ("v_analytics_daily_revenue", "report_date"),
+            "abc_clients": ("v_analytics_abc_clients", "spend_rank, client_id"),
+            "monthly_revenue": ("mv_monthly_revenue", "revenue_month"),
+            "unused_parts": ("v_analytics_unused_parts", "id"),
+            "orders_with_debt": ("v_analytics_orders_with_debt", "order_id"),
+            "parts_above_average": ("v_analytics_parts_above_average", "id"),
+        }
+
+        result = {}
         with connection.cursor() as cursor:
-            cursor.execute("""
-                SELECT
-                    c.id AS client_id,
-                    c.full_name,
-                    c.phone,
-                    COUNT(DISTINCT car.id) AS cars_count,
-                    COUNT(DISTINCT ofs.order_id) AS orders_count,
-                    COALESCE(SUM(ofs.order_total), 0)::NUMERIC(12, 2)
-                        AS total_spent,
-                    COALESCE(SUM(ofs.balance_due), 0)::NUMERIC(12, 2)
-                        AS total_debt
-                FROM clients c
-                LEFT JOIN cars car ON car.client_id = c.id
-                LEFT JOIN v_order_financial_summary ofs
-                    ON ofs.car_id = car.id
-                GROUP BY c.id, c.full_name, c.phone
-                ORDER BY total_spent DESC, c.id
-            """)
-            columns = [column[0] for column in cursor.description]
-            clients = [dict(zip(columns, row)) for row in cursor.fetchall()]
+            for key, (view_name, ordering) in reports.items():
+                cursor.execute(f"SELECT * FROM {view_name} ORDER BY {ordering}")
+                columns = [column[0] for column in cursor.description]
+                result[key] = [dict(zip(columns, row)) for row in cursor.fetchall()]
 
-            cursor.execute("""
-                SELECT
-                    s.category,
-                    COUNT(os.id) AS positions_count,
-                    SUM(os.quantity) AS total_units,
-                    SUM(os.quantity * os.price_at_order)::NUMERIC(12, 2)
-                        AS category_revenue
-                FROM order_services os
-                JOIN services s ON s.id = os.service_id
-                JOIN orders o ON o.id = os.order_id
-                WHERE o.status <> 'cancelled'
-                GROUP BY s.category
-                HAVING SUM(os.quantity * os.price_at_order) >= 2000.00
-                ORDER BY category_revenue DESC
-            """)
-            columns = [column[0] for column in cursor.description]
-            categories = [dict(zip(columns, row)) for row in cursor.fetchall()]
-
-            cursor.execute("""
-                SELECT
-                    ofs.order_id,
-                    ofs.order_status,
-                    ofs.order_total,
-                    ROW_NUMBER() OVER (
-                        ORDER BY ofs.order_total DESC, ofs.order_id
-                    ) AS row_num,
-                    RANK() OVER (
-                        ORDER BY ofs.order_total DESC
-                    ) AS cost_rank,
-                    SUM(ofs.order_total) OVER (
-                        ORDER BY ofs.order_id
-                    ) AS cumulative_total,
-                    CASE
-                        WHEN SUM(ofs.order_total) OVER () > 0
-                        THEN ROUND(
-                            ofs.order_total /
-                            SUM(ofs.order_total) OVER () * 100,
-                            2
-                        )
-                        ELSE 0
-                    END AS share_pct
-                FROM v_order_financial_summary ofs
-                WHERE ofs.order_status <> 'cancelled'
-                ORDER BY cost_rank, ofs.order_id
-            """)
-            columns = [column[0] for column in cursor.description]
-            orders = [dict(zip(columns, row)) for row in cursor.fetchall()]
-            cursor.execute("""
-                WITH daily_orders AS (
-                    SELECT
-                        DATE(o.created_at) AS report_date,
-                        COUNT(*) AS orders_created,
-                        COALESCE(
-                            SUM(ofs.order_total), 0
-                        )::NUMERIC(12, 2) AS billed_amount
-                    FROM orders o
-                    JOIN v_order_financial_summary ofs
-                        ON ofs.order_id = o.id
-                    WHERE o.status <> 'cancelled'
-                    GROUP BY DATE(o.created_at)
-                ),
-                daily_payments AS (
-                    SELECT
-                        DATE(COALESCE(paid_at, CURRENT_TIMESTAMP))
-                            AS report_date,
-                        COALESCE(SUM(amount), 0)::NUMERIC(12, 2)
-                            AS collected_amount
-                    FROM payments
-                    WHERE status = 'paid'
-                    GROUP BY DATE(COALESCE(paid_at, CURRENT_TIMESTAMP))
-                ),
-                combined_daily AS (
-                    SELECT
-                        COALESCE(
-                            d.report_date, p.report_date
-                        ) AS report_date,
-                        COALESCE(d.orders_created, 0) AS orders_created,
-                        COALESCE(d.billed_amount, 0)::NUMERIC(12, 2)
-                            AS billed_amount,
-                        COALESCE(p.collected_amount, 0)::NUMERIC(12, 2)
-                            AS collected_amount
-                    FROM daily_orders d
-                    FULL OUTER JOIN daily_payments p
-                        ON p.report_date = d.report_date
-                )
-                SELECT
-                    report_date,
-                    orders_created,
-                    billed_amount,
-                    collected_amount,
-                    (billed_amount - collected_amount)::NUMERIC(12, 2)
-                        AS day_gap,
-                    LAG(billed_amount) OVER (
-                        ORDER BY report_date
-                    ) AS prev_day_billed,
-                    (
-                        billed_amount -
-                        COALESCE(
-                            LAG(billed_amount) OVER (
-                                ORDER BY report_date
-                            ), 0
-                        )
-                    )::NUMERIC(12, 2) AS delta_vs_prev_day,
-                    SUM(collected_amount) OVER (
-                        ORDER BY report_date
-                    ) AS running_collected_total
-                FROM combined_daily
-                ORDER BY report_date
-            """)
-            columns = [column[0] for column in cursor.description]
-            daily = [dict(zip(columns, row)) for row in cursor.fetchall()]
-
-            # 5. ABC-сегментация клиентов
-            cursor.execute("""
-                WITH client_metrics AS (
-                    SELECT
-                        c.id AS client_id,
-                        c.full_name,
-                        COUNT(DISTINCT ofs.order_id) AS orders_count,
-                        COALESCE(
-                            SUM(ofs.order_total), 0
-                        )::NUMERIC(12, 2) AS total_billed,
-                        COALESCE(
-                            SUM(ofs.paid_total), 0
-                        )::NUMERIC(12, 2) AS total_paid,
-                        COALESCE(
-                            SUM(ofs.balance_due), 0
-                        )::NUMERIC(12, 2) AS total_due
-                    FROM clients c
-                    LEFT JOIN cars car ON car.client_id = c.id
-                    LEFT JOIN v_order_financial_summary ofs
-                        ON ofs.car_id = car.id
-                        AND ofs.order_status <> 'cancelled'
-                    GROUP BY c.id, c.full_name
-                ),
-                ranked_clients AS (
-                    SELECT
-                        *,
-                        SUM(total_billed) OVER () AS grand_billed,
-                        DENSE_RANK() OVER (
-                            ORDER BY total_billed DESC
-                        ) AS spend_rank
-                    FROM client_metrics
-                )
-                SELECT
-                    client_id,
-                    full_name,
-                    orders_count,
-                    total_billed,
-                    total_paid,
-                    total_due,
-                    spend_rank,
-                    CASE
-                        WHEN grand_billed = 0 THEN 'C'
-                        WHEN total_billed / grand_billed >= 0.30 THEN 'A'
-                        WHEN total_billed / grand_billed >= 0.10 THEN 'B'
-                        ELSE 'C'
-                    END AS client_segment
-                FROM ranked_clients
-                ORDER BY spend_rank, client_id
-            """)
-            columns = [column[0] for column in cursor.description]
-            abc_clients = [dict(zip(columns, row)) for row in cursor.fetchall()]
-
-        return Response(
-            {
-                "clients": clients,
-                "categories": categories,
-                "orders": orders,
-                "daily": daily,
-                "abc_clients": abc_clients,
-            }
-        )
+        return Response(result)
 
 
 class MechanicPerformanceView(APIView):

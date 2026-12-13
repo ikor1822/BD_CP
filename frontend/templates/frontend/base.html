@@ -39,12 +39,6 @@
             <a href="{% url 'my-orders' %}" class="nav-link {% if request.resolver_match.url_name == 'my-orders' %}active{% endif %}">Мои заказы</a>
         {% endif %}
     </nav>
-
-
-        <div class="sidebar-bottom">
-            <span>Информационная система</span>
-            <strong>Версия 1.0</strong>
-        </div>
     </aside>
 
     <main class="main-content">
@@ -76,7 +70,7 @@
 {% elif request.resolver_match.url_name == 'orders' %}
     <script src="{% static 'frontend/orders.js' %}?v=8"></script>
 {% elif request.resolver_match.url_name == 'analytics' %}
-    <script src="{% static 'frontend/analytics.js' %}?v=7"></script>
+    <script src="{% static 'frontend/analytics.js' %}?v=9"></script>
 {% elif request.resolver_match.url_name == 'clients' %}
     <script src="{% static 'frontend/clients.js' %}?v=5"></script>
 {% elif request.resolver_match.url_name == 'cars' %}
