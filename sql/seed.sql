@@ -112,7 +112,8 @@ INSERT INTO parts(sku,name,manufacturer,purchase_price,sale_price,stock_qty,min_
 SELECT 'PART-'||lpad(n::text,4,'0'),pn.a[((n-1)%20)+1],mk.a[((n*3-1)%10)+1],
        (500+(n*173)%12000)::numeric(10,2),
        (650+(n*173)%12000+(n*37)%1800)::numeric(10,2),
-       1000+(n*7)%45,3+(n%8)
+       CASE WHEN n <= 70 THEN 12+(n*7)%19 ELSE (n*7)%8 END,
+       2+(n%4)
 FROM generate_series(1,100) g(n) CROSS JOIN pn CROSS JOIN mk;
 
 INSERT INTO orders(car_id,manager_id,status,booking_source,scheduled_start,scheduled_end,completed_at,problem_description,created_at)
@@ -157,10 +158,13 @@ SELECT ((n-1)%500)+1,((n-1)%30)+1,
 FROM generate_series(1,700) g(n)
 JOIN services s ON s.id=((n-1)%30)+1;
 
+-- Для заказов используем первые 70 позиций: их начального остатка
+-- достаточно для списания. Остальные 30 позиций показывают нулевой
+-- или критически низкий остаток и не списываются при начальном наполнении.
 INSERT INTO order_parts(order_id,part_id,quantity,price_at_order)
-SELECT ((n-1)%500)+1,((n-1)%100)+1,1+(n%3),p.sale_price
-FROM generate_series(1,400) g(n)
-JOIN parts p ON p.id=((n-1)%100)+1;
+SELECT ((n-1)%500)+1,((n-1)%70)+1,1+(n%3),p.sale_price
+FROM generate_series(1,280) g(n)
+JOIN parts p ON p.id=((n-1)%70)+1;
 
 INSERT INTO payments(order_id,amount,method,status,paid_at)
 SELECT o.id,
