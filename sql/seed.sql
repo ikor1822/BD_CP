@@ -158,9 +158,6 @@ SELECT ((n-1)%500)+1,((n-1)%30)+1,
 FROM generate_series(1,700) g(n)
 JOIN services s ON s.id=((n-1)%30)+1;
 
--- Для заказов используем первые 70 позиций: их начального остатка
--- достаточно для списания. Остальные 30 позиций показывают нулевой
--- или критически низкий остаток и не списываются при начальном наполнении.
 INSERT INTO order_parts(order_id,part_id,quantity,price_at_order)
 SELECT ((n-1)%500)+1,((n-1)%70)+1,1+(n%3),p.sale_price
 FROM generate_series(1,280) g(n)
