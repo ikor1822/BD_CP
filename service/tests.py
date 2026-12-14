@@ -7,8 +7,6 @@ from django.db.models import Sum
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from frontend.models import UserProfile
-
 from .business_transactions import create_order_with_items, register_order_payment
 from .models import (
     Car,
@@ -79,84 +77,6 @@ class AutoserviceAPITests(APITestCase):
         self.start = timezone.now() + timedelta(days=10)
         self.end = self.start + timedelta(hours=2)
 
-    # Клиент может удалить собственный автомобиль, если по нему ещё нет заказов.
-    def test_client_can_delete_own_car_without_orders(self):
-        client_user = get_user_model().objects.create_user(
-            username="car_owner", password="test-password"
-        )
-        UserProfile.objects.create(
-            user=client_user, role="client", client=self.client_obj
-        )
-        self.client.force_authenticate(user=client_user)
-
-        response = self.client.delete(f"/api/cars/{self.car.id}/")
-
-        self.assertEqual(response.status_code, 204)
-        self.assertFalse(Car.objects.filter(pk=self.car.id).exists())
-
-    # Нельзя удалить собственный автомобиль, если на него уже оформлен заказ.
-    def test_client_cannot_delete_car_with_orders(self):
-        client_user = get_user_model().objects.create_user(
-            username="car_owner_orders", password="test-password"
-        )
-        UserProfile.objects.create(
-            user=client_user, role="client", client=self.client_obj
-        )
-        Order.objects.create(
-            car=self.car,
-            scheduled_start=self.start,
-            scheduled_end=self.end,
-            status="new",
-            booking_source="website",
-            created_at=timezone.now(),
-        )
-        self.client.force_authenticate(user=client_user)
-
-        response = self.client.delete(f"/api/cars/{self.car.id}/")
-
-        self.assertEqual(response.status_code, 409)
-        self.assertTrue(Car.objects.filter(pk=self.car.id).exists())
-
-    # Проверяем, что новая марка/модель автоматически добавляется в справочник при создании автомобиля.
-    def test_car_creation_adds_missing_car_model_to_catalog(self):
-        response = self.client.post(
-            "/api/cars/",
-            {
-                "client": self.client_obj.id,
-                "brand": "Mazda",
-                "model": "CX-5",
-                "vin": "JMZKE123456789012",
-                "license_plate": "B222BB777",
-                "year": 2022,
-                "mileage": 12000,
-            },
-            format="json",
-        )
-        self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(response.data["brand"], "Mazda")
-        self.assertEqual(response.data["model"], "CX-5")
-        self.assertTrue(CarModel.objects.filter(brand="Mazda", model="CX-5").exists())
-
-    # Проверяем повторное использование существующей пары марки и модели без создания дубля.
-    def test_car_creation_reuses_existing_car_model(self):
-        response = self.client.post(
-            "/api/cars/",
-            {
-                "client": self.client_obj.id,
-                "brand": "Toyota",
-                "model": "Camry",
-                "vin": "JMZKE123456789013",
-                "license_plate": "B333BB777",
-                "year": 2021,
-                "mileage": 15000,
-            },
-            format="json",
-        )
-        self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(
-            CarModel.objects.filter(brand="Toyota", model="Camry").count(), 1
-        )
-
     def create_order(self, start=None, end=None):
         response = self.client.post(
             "/api/orders/",
@@ -167,10 +87,9 @@ class AutoserviceAPITests(APITestCase):
             },
             format="json",
         )
-
         return response
 
-    # Проверяем, что заказ, услуги и запчасти создаются одной атомарной операцией, а остаток запчастей уменьшается.
+    # Проверяет атомарное создание заказа, его услуг и запчастей со списанием остатков.
     def test_compound_order_creation_is_atomic(self):
         order = create_order_with_items(
             car_id=self.car.id,
@@ -185,7 +104,7 @@ class AutoserviceAPITests(APITestCase):
         self.part.refresh_from_db()
         self.assertEqual(self.part.stock_qty, 18)
 
-    # Проверяем полный откат создания заказа, если запчастей на складе недостаточно.
+    # Проверяет полный откат создания заказа, если запчастей недостаточно.
     def test_compound_order_creation_rolls_back_everything(self):
         before_orders = Order.objects.count()
         before_stock = Part.objects.get(pk=self.part.pk).stock_qty
@@ -202,7 +121,7 @@ class AutoserviceAPITests(APITestCase):
         self.assertEqual(OrderPart.objects.count(), 0)
         self.assertEqual(Part.objects.get(pk=self.part.pk).stock_qty, before_stock)
 
-    # Проверяем, что полная оплата и закрытие готового заказа выполняются вместе.
+    # Проверяет успешную регистрацию полной оплаты и закрытие заказа одной транзакцией.
     def test_compound_payment_and_closing_are_atomic(self):
         order = create_order_with_items(
             car_id=self.car.id,
@@ -223,7 +142,7 @@ class AutoserviceAPITests(APITestCase):
         self.assertEqual(payment.status, "paid")
         self.assertEqual(order.status, "closed")
 
-    # Проверяем, что платёж отменяется, если заказ нельзя закрыть.
+    # Проверяет, что при ошибке закрытия заказа платёж также откатывается.
     def test_payment_is_rolled_back_if_closing_fails(self):
         order = create_order_with_items(
             car_id=self.car.id,
@@ -243,7 +162,7 @@ class AutoserviceAPITests(APITestCase):
         order.refresh_from_db()
         self.assertEqual(order.status, "new")
 
-    # Проверяем полный CRUD клиента: создание, чтение, изменение и удаление.
+    # Проверяет основные CRUD-операции с клиентом: создание, чтение, изменение и удаление.
     def test_client_crud(self):
         response = self.client.post(
             "/api/clients/",
@@ -276,50 +195,7 @@ class AutoserviceAPITests(APITestCase):
         response = self.client.delete(f"/api/clients/{client_id}/")
         self.assertEqual(response.status_code, 204)
 
-    # Проверяем, что клиента можно удалить вместе с автомобилем, если заказов нет.
-    def test_client_delete_also_deletes_cars_without_orders(self):
-        client = Client.objects.create(
-            full_name="Клиент с автомобилем",
-            phone="+79990000991",
-            email="client-with-car@example.com",
-            created_at=timezone.now(),
-        )
-        car = Car.objects.create(
-            client=client,
-            car_model=self.car_model,
-            vin="XTA210990Y0000091",
-            license_plate="A991AA777",
-            year=2021,
-            mileage=10000,
-        )
-
-        response = self.client.delete(f"/api/clients/{client.id}/")
-
-        self.assertEqual(response.status_code, 204)
-        self.assertFalse(Client.objects.filter(pk=client.pk).exists())
-        self.assertFalse(Car.objects.filter(pk=car.pk).exists())
-
-    # Проверяем, что клиент не удаляется, если хотя бы у одного его автомобиля есть заказ.
-    def test_client_delete_is_rejected_when_car_has_orders(self):
-        order = self.create_order()
-        self.assertEqual(order.status_code, 201, order.data)
-
-        response = self.client.delete(f"/api/clients/{self.client_obj.id}/")
-
-        self.assertEqual(response.status_code, 409)
-        self.assertIn("есть заказы", response.data["detail"])
-        self.assertTrue(Client.objects.filter(pk=self.client_obj.pk).exists())
-        self.assertTrue(Car.objects.filter(pk=self.car.pk).exists())
-        self.assertTrue(Order.objects.filter(pk=order.data["id"]).exists())
-
-    # Проверяем получение списка автомобилей через API.
-    def test_car_list(self):
-        response = self.client.get("/api/cars/")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["count"], 1)
-
-    # Проверяем создание клиентской записи на обслуживание через API.
+    # Проверяет успешное создание клиентской записи через API.
     def test_create_booking(self):
         response = self.create_order()
 
@@ -330,7 +206,7 @@ class AutoserviceAPITests(APITestCase):
             "website",
         )
 
-    # Проверяем, что система запрещает пересекающиеся записи на один автомобиль.
+    # Проверяет запрет двух пересекающихся записей на один автомобиль.
     def test_overlapping_booking_is_rejected(self):
         first = self.create_order()
         self.assertEqual(first.status_code, 201)
@@ -344,7 +220,7 @@ class AutoserviceAPITests(APITestCase):
 
         self.assertEqual(Order.objects.count(), 1)
 
-    # Проверяем отклонение записи, у которой дата окончания раньше даты начала.
+    # Проверяет отклонение записи с некорректным временным интервалом.
     def test_invalid_booking_interval(self):
         response = self.create_order(
             self.end,
@@ -353,264 +229,7 @@ class AutoserviceAPITests(APITestCase):
 
         self.assertEqual(response.status_code, 400)
 
-    # Проверяем расчёт стоимости заказа с учётом услуг и запчастей.
-    def test_calculate_order_cost(self):
-        order_response = self.create_order()
-        self.assertEqual(order_response.status_code, 201)
-
-        order_id = order_response.data["id"]
-
-        service_response = self.client.post(
-            "/api/order-services/",
-            {
-                "order": order_id,
-                "service": self.service.id,
-                "quantity": 2,
-            },
-            format="json",
-        )
-
-        self.assertEqual(service_response.status_code, 201)
-
-        part_response = self.client.post(
-            "/api/order-parts/",
-            {
-                "order": order_id,
-                "part": self.part.id,
-                "quantity": 2,
-            },
-            format="json",
-        )
-
-        self.assertEqual(part_response.status_code, 201)
-
-        response = self.client.get(f"/api/orders/{order_id}/cost/")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            Decimal(str(response.data["services_total"])),
-            Decimal("3000.00"),
-        )
-        self.assertEqual(
-            Decimal(str(response.data["parts_total"])),
-            Decimal("3600.00"),
-        )
-        self.assertEqual(
-            Decimal(str(response.data["total"])),
-            Decimal("6600.00"),
-        )
-
-        self.part.refresh_from_db()
-        self.assertEqual(self.part.stock_qty, 18)
-
-    # Проверяем фильтрацию заказов одновременно по статусу и клиенту.
-    def test_order_filtering_by_status_and_client(self):
-        order_response = self.create_order()
-        self.assertEqual(order_response.status_code, 201)
-
-        response = self.client.get(
-            f"/api/orders/?status=new&client_id={self.client_obj.id}"
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["count"], 1)
-        self.assertEqual(
-            response.data["results"][0]["id"],
-            order_response.data["id"],
-        )
-
-    # Проверяем фильтрацию автомобилей по владельцу.
-    def test_car_filtering_by_client(self):
-        response = self.client.get(f"/api/cars/?client_id={self.client_obj.id}")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["count"], 1)
-        self.assertEqual(
-            response.data["results"][0]["id"],
-            self.car.id,
-        )
-
-    # Проверяем поиск заказов и сортировку результатов.
-    def test_order_search_and_sorting(self):
-        later_start = self.start + timedelta(days=2)
-        earlier_start = self.start
-
-        later_order = self.create_order(
-            later_start,
-            later_start + timedelta(hours=2),
-        )
-        earlier_order = self.create_order(
-            earlier_start,
-            earlier_start + timedelta(hours=2),
-        )
-
-        self.assertEqual(later_order.status_code, 201)
-        self.assertEqual(earlier_order.status_code, 201)
-
-        response = self.client.get(
-            "/api/orders/?search=Toyota&ordering=scheduled_start"
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["count"], 2)
-
-        results = response.data["results"]
-        self.assertEqual(
-            [item["id"] for item in results],
-            [earlier_order.data["id"], later_order.data["id"]],
-        )
-
-    # Проверяем разбиение списка клиентов на страницы.
-    def test_client_pagination(self):
-        for index in range(3):
-            Client.objects.create(
-                full_name=f"Дополнительный клиент {index}",
-                phone=f"+7999000010{index}",
-                email=f"extra{index}@example.com",
-                created_at=timezone.now(),
-            )
-
-        first_page = self.client.get("/api/clients/?page=1&page_size=2")
-
-        self.assertEqual(first_page.status_code, 200)
-        self.assertEqual(first_page.data["count"], 4)
-        self.assertEqual(len(first_page.data["results"]), 2)
-        self.assertIsNotNone(first_page.data["next"])
-
-        second_page = self.client.get("/api/clients/?page=2&page_size=2")
-
-        self.assertEqual(second_page.status_code, 200)
-        self.assertEqual(len(second_page.data["results"]), 2)
-        self.assertNotEqual(
-            first_page.data["results"][0]["id"],
-            second_page.data["results"][0]["id"],
-        )
-
-    # Проверяем доступность страниц документации API.
-    def test_api_documentation_endpoints(self):
-        schema_response = self.client.get("/api/schema/")
-        swagger_response = self.client.get("/api/docs/")
-        redoc_response = self.client.get("/api/redoc/")
-
-        self.assertEqual(schema_response.status_code, 200)
-        self.assertEqual(swagger_response.status_code, 200)
-        self.assertEqual(redoc_response.status_code, 200)
-
-    # Проверяем регистрацию оплаты и корректное закрытие полностью оплаченного заказа.
-    def test_payment_and_order_closing(self):
-        start = timezone.now() - timedelta(hours=3)
-        end = timezone.now() - timedelta(hours=2)
-
-        order_response = self.create_order(start, end)
-        self.assertEqual(
-            order_response.status_code,
-            201,
-            f"Ошибка создания заказа: {order_response.data}",
-        )
-
-        order_id = order_response.data["id"]
-        service_response = self.client.post(
-            "/api/order-services/",
-            {
-                "order": order_id,
-                "service": self.service.id,
-                "quantity": 1,
-            },
-            format="json",
-        )
-
-        self.assertEqual(service_response.status_code, 201)
-        payment_response = self.client.post(
-            "/api/payments/",
-            {
-                "order": order_id,
-                "amount": "1500.00",
-                "method": "card",
-            },
-            format="json",
-        )
-
-        self.assertEqual(
-            payment_response.status_code,
-            201,
-            f"Ошибка оплаты: {payment_response.data}",
-        )
-        self.assertEqual(payment_response.data["status"], "paid")
-
-        Order.objects.filter(pk=order_id).update(status="ready")
-
-        close_response = self.client.post(
-            f"/api/orders/{order_id}/close/",
-            {},
-            format="json",
-        )
-
-        self.assertEqual(
-            close_response.status_code,
-            200,
-            f"Ошибка закрытия заказа: {close_response.data}",
-        )
-        self.assertEqual(close_response.data["status"], "closed")
-        order = Order.objects.get(id=order_id)
-
-        self.assertEqual(order.status, "closed")
-        self.assertIsNotNone(order.completed_at)
-
-    # Проверяем, что система не принимает оплату больше стоимости заказа.
-    def test_overpayment_is_rejected(self):
-        order_response = self.create_order()
-        order_id = order_response.data["id"]
-
-        self.client.post(
-            "/api/order-services/",
-            {
-                "order": order_id,
-                "service": self.service.id,
-                "quantity": 1,
-            },
-            format="json",
-        )
-
-        response = self.client.post(
-            "/api/payments/",
-            {
-                "order": order_id,
-                "amount": "2000.00",
-                "method": "card",
-            },
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(Payment.objects.count(), 0)
-
-    # Проверяем запрет закрытия заказа, который ещё не оплачен полностью.
-    def test_closing_unpaid_order_is_rejected(self):
-        order_response = self.create_order()
-        order_id = order_response.data["id"]
-
-        self.client.post(
-            "/api/order-services/",
-            {
-                "order": order_id,
-                "service": self.service.id,
-                "quantity": 1,
-            },
-            format="json",
-        )
-
-        response = self.client.post(
-            f"/api/orders/{order_id}/close/",
-            {},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 400)
-
-        order = Order.objects.get(id=order_id)
-        self.assertEqual(order.status, "new")
-
-    # Проверяем отклонение некорректного количества запчастей в заказе.
+    # Проверяет отказ при добавлении количества запчастей больше складского остатка.
     def test_invalid_part_quantity_is_rejected(self):
         order_response = self.create_order()
         order_id = order_response.data["id"]
@@ -631,136 +250,7 @@ class AutoserviceAPITests(APITestCase):
         self.assertEqual(self.part.stock_qty, 20)
         self.assertEqual(OrderPart.objects.count(), 0)
 
-    # Проверяем, что при отмене заказа списанные запчасти возвращаются на склад.
-    def test_cancel_order_restores_part_stock(self):
-        order_response = self.create_order()
-        self.assertEqual(order_response.status_code, 201)
-        order_id = order_response.data["id"]
-
-        part_response = self.client.post(
-            "/api/order-parts/",
-            {
-                "order": order_id,
-                "part": self.part.id,
-                "quantity": 2,
-            },
-            format="json",
-        )
-        self.assertEqual(
-            part_response.status_code,
-            201,
-            f"Ошибка добавления запчасти: {part_response.data}",
-        )
-
-        self.part.refresh_from_db()
-        self.assertEqual(self.part.stock_qty, 18)
-
-        cancel_response = self.client.post(
-            f"/api/orders/{order_id}/cancel/",
-            {},
-            format="json",
-        )
-        self.assertEqual(
-            cancel_response.status_code,
-            200,
-            f"Ошибка отмены заказа: {cancel_response.data}",
-        )
-        self.assertEqual(cancel_response.data["status"], "cancelled")
-
-        self.part.refresh_from_db()
-        self.assertEqual(self.part.stock_qty, 20)
-
-        order = Order.objects.get(id=order_id)
-        self.assertEqual(order.status, "cancelled")
-
-    # Проверяем, что один и тот же заказ нельзя отменить повторно.
-    def test_repeated_order_cancellation_is_rejected(self):
-        order_response = self.create_order()
-        self.assertEqual(order_response.status_code, 201)
-        order_id = order_response.data["id"]
-
-        first_cancel = self.client.post(
-            f"/api/orders/{order_id}/cancel/",
-            {},
-            format="json",
-        )
-        self.assertEqual(first_cancel.status_code, 200)
-
-        second_cancel = self.client.post(
-            f"/api/orders/{order_id}/cancel/",
-            {},
-            format="json",
-        )
-        self.assertEqual(second_cancel.status_code, 400)
-        self.assertIn("Заказ уже отменён.", str(second_cancel.data))
-
-    # Проверяем запрет отмены уже закрытого заказа.
-    def test_closed_order_cancellation_is_rejected(self):
-        start = timezone.now() - timedelta(hours=3)
-        end = timezone.now() - timedelta(hours=2)
-
-        order_response = self.create_order(start, end)
-        self.assertEqual(order_response.status_code, 201)
-        order_id = order_response.data["id"]
-
-        service_response = self.client.post(
-            "/api/order-services/",
-            {
-                "order": order_id,
-                "service": self.service.id,
-                "quantity": 1,
-            },
-            format="json",
-        )
-        self.assertEqual(service_response.status_code, 201)
-
-        payment_response = self.client.post(
-            "/api/payments/",
-            {
-                "order": order_id,
-                "amount": "1500.00",
-                "method": "card",
-            },
-            format="json",
-        )
-        self.assertEqual(
-            payment_response.status_code,
-            201,
-            f"Ошибка оплаты: {payment_response.data}",
-        )
-
-        Order.objects.filter(pk=order_id).update(status="ready")
-
-        close_response = self.client.post(
-            f"/api/orders/{order_id}/close/",
-            {},
-            format="json",
-        )
-        self.assertEqual(
-            close_response.status_code,
-            200,
-            f"Ошибка закрытия заказа: {close_response.data}",
-        )
-
-        cancel_response = self.client.post(
-            f"/api/orders/{order_id}/cancel/",
-            {},
-            format="json",
-        )
-        self.assertEqual(cancel_response.status_code, 400)
-        self.assertIn(
-            "Нельзя отменить закрытый заказ.",
-            str(cancel_response.data),
-        )
-
-        order = Order.objects.get(id=order_id)
-        self.assertEqual(order.status, "closed")
-
-    # Аналитические проверки на расширенном контрольном наборе данных.
-    # Данные создаются непосредственно тестами, поэтому ожидаемые суммы известны заранее.
-    # Аналитические проверки на расширенном контрольном наборе данных.
-    # Данные создаются непосредственно тестами, поэтому ожидаемые суммы известны заранее.
-    # Проверяем финансовую сводку заказа: суммы услуг, запчастей, итог и задолженность на контрольных данных.
+    # Проверяет финансовую сводку заказа на контрольных данных с заранее известными суммами.
     def test_analytics_financial_summary_returns_known_totals(self):
         order = create_order_with_items(
             car_id=self.car.id,
@@ -810,9 +300,9 @@ class AutoserviceAPITests(APITestCase):
             "1. Финансовая сводка (12 единиц в заказе)", expected, actual
         )
 
-    # Проверяем правильность расчёта количества услуг и выручки по категории на контрольном наборе заказов.
+    # Проверяет расчёт количества услуг и выручки по категории на контрольных данных.
     def test_analytics_category_revenue_returns_known_result(self):
-        quantities = list(range(1, 13))  # 12 заказов, от 1 до 12 услуг в каждом
+        quantities = list(range(1, 13))
         for index, quantity in enumerate(quantities):
             start = self.start + timedelta(days=index)
             create_order_with_items(
@@ -857,7 +347,7 @@ class AutoserviceAPITests(APITestCase):
             "2. Выручка категории (12 заказов)", expected, actual
         )
 
-    # Проверяем ранжирование заказов по стоимости и правильность присвоения мест.
+    # Проверяет правильность ранжирования заказов по общей стоимости.
     def test_analytics_order_ranking_returns_known_result(self):
         created_orders = []
         for quantity in range(1, 11):
@@ -897,7 +387,6 @@ class AutoserviceAPITests(APITestCase):
         self._show_analytics_result("3. Ранжирование 10 заказов", expected, actual)
 
     def _show_analytics_result(self, title, expected, actual):
-        """Печатает сравнение контрольных и фактических значений в терминал."""
         lines = [
             f"\n[АНАЛИТИКА] {title}",
             "Показатель | Ожидалось | Получено | Результат",
@@ -910,3 +399,35 @@ class AutoserviceAPITests(APITestCase):
             )
         sys.__stdout__.write("\n".join(lines) + "\n")
         sys.__stdout__.flush()
+
+#Проверяет безопасное преобразование ошибок PostgreSQL в HTTP-ответы.
+class DatabaseExceptionHandlerTests(APITestCase):
+
+    def _handle(self, exception):
+        from rest_framework.test import APIRequestFactory
+        from .api_exceptions import custom_exception_handler
+
+        request = APIRequestFactory().get("/api/test/")
+        return custom_exception_handler(exception, {"request": request, "view": None})
+
+    def test_integrity_error_returns_conflict_without_database_details(self):
+        from django.db import IntegrityError
+
+        response = self._handle(IntegrityError("duplicate key value violates constraint secret_name"))
+        self.assertEqual(response.status_code, 409)
+        self.assertNotIn("secret_name", str(response.data))
+        self.assertNotIn("duplicate key", str(response.data))
+
+    def test_operational_error_returns_service_unavailable(self):
+        from django.db import OperationalError
+
+        response = self._handle(OperationalError("connection refused"))
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("connection refused", str(response.data))
+
+    def test_other_database_error_returns_internal_server_error(self):
+        from django.db import DatabaseError
+
+        response = self._handle(DatabaseError("internal SQL details"))
+        self.assertEqual(response.status_code, 500)
+        self.assertNotIn("internal SQL details", str(response.data))

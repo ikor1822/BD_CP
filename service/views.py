@@ -314,9 +314,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         except (ValueError, TypeError, KeyError, ObjectDoesNotExist) as exc:
             raise ValidationError({"order": str(exc)}) from exc
         except DatabaseError as exc:
-            raise ValidationError(
-                {"order": "Не удалось оформить заказ. Все изменения отменены."}
-            ) from exc
+            raise
         return Response(
             OrderSerializer(order, context={"request": request}).data, status=201
         )
@@ -356,11 +354,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         except ValidationError:
             raise
         except DatabaseError as exc:
-            raise ValidationError(
-                {
-                    "booking": "Не удалось создать запись. Проверьте доступность машиномест и ограничения базы данных."
-                }
-            ) from exc
+            raise
 
     @action(detail=True, methods=["get"])
     def cost(self, request, pk=None):
@@ -409,13 +403,7 @@ class OrderViewSet(viewsets.ModelViewSet):
                 order.save(update_fields=["status"])
 
         except DatabaseError as exc:
-            raise ValidationError(
-                {
-                    "order": (
-                        "Не удалось отменить заказ. Проверьте ограничения базы данных."
-                    )
-                }
-            ) from exc
+            raise
 
         return Response(
             {
@@ -441,13 +429,7 @@ class OrderViewSet(viewsets.ModelViewSet):
                 order.save(update_fields=["status"])
 
         except DatabaseError as exc:
-            raise ValidationError(
-                {
-                    "order": (
-                        "Не удалось отменить заказ. Проверьте ограничения базы данных."
-                    )
-                }
-            ) from exc
+            raise
 
         return Response(
             {
@@ -522,9 +504,7 @@ class OrderViewSet(viewsets.ModelViewSet):
                 order.save(update_fields=["status", "completed_at"])
 
         except DatabaseError as exc:
-            raise ValidationError(
-                {"order": f"Не удалось закрыть заказ: {exc}"}
-            ) from exc
+            raise
 
         return Response(
             {
@@ -550,13 +530,7 @@ class OrderViewSet(viewsets.ModelViewSet):
                 order.save(update_fields=["status"])
 
         except DatabaseError as exc:
-            raise ValidationError(
-                {
-                    "order": (
-                        "Не удалось отменить заказ. Проверьте ограничения базы данных."
-                    )
-                }
-            ) from exc
+            raise
 
         return Response(
             {
@@ -640,9 +614,7 @@ class OrderViewSet(viewsets.ModelViewSet):
                 }
             )
         except DatabaseError as exc:
-            raise ValidationError(
-                "Не удалось подтвердить запись из-за ограничения базы данных."
-            ) from exc
+            raise
 
     @action(detail=True, methods=["post"])
     def transition(self, request, pk=None):
@@ -733,11 +705,7 @@ class OrderServiceViewSet(viewsets.ModelViewSet):
         except ValidationError:
             raise
         except DatabaseError as exc:
-            raise ValidationError(
-                {
-                    "service": "Не удалось добавить услугу. Обновите карточку заказа и попробуйте снова."
-                }
-            ) from exc
+            raise
 
     def perform_destroy(self, instance):
         if instance.order.status in ("closed", "cancelled"):
@@ -788,11 +756,7 @@ class OrderPartViewSet(viewsets.ModelViewSet):
         except ValidationError:
             raise
         except DatabaseError as exc:
-            raise ValidationError(
-                {
-                    "part": "Не удалось списать запчасть. Остаток мог измениться; обновите карточку заказа."
-                }
-            ) from exc
+            raise
 
 
 class PaymentViewSet(viewsets.ModelViewSet):
@@ -833,9 +797,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
         except (ValueError, TypeError, ObjectDoesNotExist) as exc:
             raise ValidationError({"payment": str(exc)}) from exc
         except DatabaseError as exc:
-            raise ValidationError(
-                {"payment": "Не удалось провести оплату. Операция полностью отменена."}
-            ) from exc
+            raise
 
 
 class ClientBookingView(APIView):
@@ -886,9 +848,7 @@ class ClientBookingView(APIView):
                 status=201,
             )
         except DatabaseError as exc:
-            raise ValidationError(
-                {"booking": "Не удалось создать запись из-за ограничения базы данных."}
-            ) from exc
+            raise
 
 
 class MyOrdersView(APIView):
