@@ -96,6 +96,17 @@ class StandardPagination(PageNumberPagination):
 
 def peak_occupancy(start, end, exclude_order_id=None):
     """Максимальное число одновременно занятых мест на заданном интервале."""
+    # Все даты приводятся к aware в текущем часовом поясе до сравнений.
+    current_tz = timezone.get_current_timezone()
+
+    def normalize_datetime(value):
+        if timezone.is_naive(value):
+            return timezone.make_aware(value, current_tz)
+        return value
+
+    start = normalize_datetime(start)
+    end = normalize_datetime(end)
+
     active = [
         "new",
         "confirmed",
@@ -113,12 +124,9 @@ def peak_occupancy(start, end, exclude_order_id=None):
     if exclude_order_id is not None:
         qs = qs.exclude(pk=exclude_order_id)
     events = []
-    current_tz = timezone.get_current_timezone()
     for item_start, item_end in qs.values_list("scheduled_start", "scheduled_end"):
-        if timezone.is_naive(item_start):
-            item_start = timezone.make_aware(item_start, current_tz)
-        if timezone.is_naive(item_end):
-            item_end = timezone.make_aware(item_end, current_tz)
+        item_start = normalize_datetime(item_start)
+        item_end = normalize_datetime(item_end)
 
         left = max(item_start, start)
         right = min(item_end, end)

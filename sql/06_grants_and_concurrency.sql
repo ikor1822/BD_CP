@@ -1,6 +1,3 @@
--- Дополнительные права прикладной роли.
--- Роль создаётся в roles.sh из DB_APP_USER; в .env.example это autoservice_app.
-
 GRANT USAGE ON SCHEMA public TO autoservice_app;
 
 -- Справочники и представления, используемые приложением.
