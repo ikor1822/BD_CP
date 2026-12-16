@@ -2,8 +2,6 @@
 #!/bin/bash
 set -e
 
-echo "Creating application role..."
-
 psql -v ON_ERROR_STOP=1 \
     --username "$POSTGRES_USER" \
     --dbname "$POSTGRES_DB" \
@@ -47,5 +45,3 @@ IN SCHEMA public
 GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO :"app_user";
 
 EOSQL
-
-echo "Application role created."
