@@ -51,14 +51,6 @@ CREATE TABLE employees (
 );
 
 
--- Настройки вместимости автосервиса. Одна строка блокируется при создании записи.
-CREATE TABLE workshop_settings (
-    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-    max_cars INTEGER NOT NULL DEFAULT 10 CHECK (max_cars > 0),
-    default_stay_days INTEGER NOT NULL DEFAULT 3 CHECK (default_stay_days > 0)
-);
-INSERT INTO workshop_settings (id, max_cars, default_stay_days) VALUES (1, 10, 3);
-
 -- УСЛУГИ
 CREATE TABLE services (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
