@@ -88,6 +88,8 @@ async function openOrderCard(id){
   nextButton.hidden=!nextStage;
   nextButton.textContent=nextStage?`Перевести: ${statuses[nextStage]}`:"Следующий этап";
   nextButton.dataset.status=nextStage||"";
+  const waitingPartsButton=document.getElementById("modal-waiting-parts");
+  waitingPartsButton.hidden=!(order.status==="diagnostics" || order.status==="in_progress");
   document.getElementById("modal-cancel").textContent="Закрыть карточку";
  }catch(e){document.getElementById("order-modal-content").innerHTML="";setError(`Не удалось загрузить карточку: ${e.message}`);}
 }
@@ -134,13 +136,13 @@ async function submitModalAction(){if(!currentOrderId)return;try{if(modalMode===
 async function changeStatus(id,status){try{await postOrderAction(id,"transition",{status});await loadOrders();}catch(e){window.showAppMessage(`Не удалось изменить этап: ${e.message}`);}}
 async function closeOrder(id){try{await postOrderAction(id,"close",{});await loadOrders();window.showAppMessage("Заказ закрыт.");}catch(e){window.showAppMessage(e.message);}}
 
-// Оплата доступна непосредственно в карточке заказа.
 document.addEventListener("DOMContentLoaded",()=>{
  document.getElementById("order-search").addEventListener("input",()=>{ordersPage=1;loadOrders();});document.getElementById("status-filter").addEventListener("change",()=>{ordersPage=1;loadOrders();});
  document.getElementById("order-modal-close").addEventListener("click",closeOrderCard);document.getElementById("modal-cancel").addEventListener("click",returnToCard);
  document.getElementById("modal-confirm").addEventListener("click",submitModalAction);document.getElementById("modal-reject").addEventListener("click",enterRejectMode);
  document.getElementById("modal-close-order").addEventListener("click",async()=>{try{await postOrderAction(currentOrderId,"close",{});await loadOrders();closeOrderCard();window.showAppMessage("Заказ успешно закрыт.");}catch(e){setError(e.message);}});
  document.getElementById("modal-next-stage").addEventListener("click",async()=>{const status=document.getElementById("modal-next-stage").dataset.status;if(!status)return;try{await postOrderAction(currentOrderId,"transition",{status});await loadOrders();await openOrderCard(currentOrderId);}catch(e){setError(e.message);}});
+ document.getElementById("modal-waiting-parts").addEventListener("click",async()=>{try{await postOrderAction(currentOrderId,"transition",{status:"waiting_parts"});await loadOrders();await openOrderCard(currentOrderId);}catch(e){setError(e.message);}});
  document.getElementById("order-modal").addEventListener("click",e=>{if(e.target.id==="order-modal")closeOrderCard();});
  document.getElementById("order-payment-form").addEventListener("submit",async e=>{e.preventDefault();setError("");const amount=Number(document.getElementById("order-payment-amount").value);if(amount<=0||amount>currentOrderTotals.balance)return setError("Сумма должна быть больше нуля и не превышать остаток долга.");try{await apiRequest("/api/payments/",{method:"POST",headers:{"Content-Type":"application/json","X-CSRFToken":csrf()},body:JSON.stringify({order:currentOrderId,amount,method:document.getElementById("order-payment-method").value})});await loadOrders();await openOrderCard(currentOrderId);setError("Оплата успешно зарегистрирована.");}catch(err){setError(`Не удалось провести оплату: ${err.message}`);}});
  document.getElementById("order-service-select").addEventListener("change",updateServicePriceHint);
